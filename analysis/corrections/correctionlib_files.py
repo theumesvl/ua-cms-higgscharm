@@ -150,7 +150,7 @@ correction_files = {
     "electron_HWW": {
         era: f"{Path.cwd()}/analysis/data/electron_HWW/{era}_electron.json"
         for era in ("2022preEE", "2022postEE", "2023preBPix", "2023postBPix", "2024")
-    }
+    },
     "jetvetomaps": {
         "2016preVFP": "/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/Run2-2016preVFP-UL-NanoAODv9/2025-04-11/jetvetomaps.json.gz",
         "2016postVFP": "/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/Run2-2016postVFP-UL-NanoAODv9/2025-04-11/jetvetomaps.json.gz",
