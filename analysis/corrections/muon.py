@@ -7,8 +7,6 @@ from typing import Type
 from coffea.analysis_tools import Weights
 from analysis.filesets.utils import get_nano_version
 from analysis.corrections.utils import correction_files, unflat_sf
-from analysis.corrections.trigger import *
-from IPython.display import display, JSON
 
 class MuonWeights:
     """
