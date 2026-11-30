@@ -78,7 +78,7 @@ correction_files = {
         "2023postBPix": "/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-23DSep23-Summer23BPix-NanoAODv12/2025-08-14/muon_scalesmearing.json.gz",
         "2024": "/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15/2025-10-17/muon_scalesmearing.json.gz",
     },
-    "muon_HWW" = {
+    "muon_HWW": {
         era: f"{Path.cwd()}/analysis/data/muon_HWW/{era}_muonSF_latinos_HWW.json"
         for era in ("2022preEE", "2022postEE", "2023preBPix", "2023postBPix", "2024")
     },
@@ -147,7 +147,7 @@ correction_files = {
         "2023postBPix": "/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-23DSep23-Summer23BPix-NanoAODv12/2025-12-15/electronSS_EtDependent.json.gz",
         "2024": "/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15/2025-12-15/electronSS_EtDependent.json.gz",
     },
-    "electron_HWW" = {
+    "electron_HWW": {
         era: f"{Path.cwd()}/analysis/data/electron_HWW/{era}_electron.json"
         for era in ("2022preEE", "2022postEE", "2023preBPix", "2023postBPix", "2024")
     }
