@@ -21,8 +21,8 @@ class MuonWeights:
             Weights container
         year:
             Year of the dataset {2016preVFP, 2016postVFP, 2017, 2018, 2022preEE, 2022postEE, 2023preBPix, 2023postBPix, 2024}
-        syst:
-            syst syst
+        shift:
+            no, up or down shift
         id_wp:
             ID working point {loose, medium, tight}
         iso_wp:

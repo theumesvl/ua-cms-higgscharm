@@ -313,7 +313,7 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, category, shift):
             trigger_weights = TriggerWeights(
                 events=pruned_ev,
                 year=year,
-                variation=variation,
+                shift=shift,
                 weights=weights_container,
             )
             trigger_weights.add_trigger_weights(

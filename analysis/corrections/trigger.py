@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import Type
 from coffea.analysis_tools import Weights
 from analysis.filesets.utils import get_nano_version
-from analysis.corrections.utils import correction_files, tree
+from analysis.corrections.utils import tree
+from analysis.corrections.correctionlib_files import correction_files
 from IPython.display import display, JSON
 
 class TriggerWeights:
@@ -22,8 +23,8 @@ class TriggerWeights:
             Weights container
         year:
             Year of the dataset {2016preVFP, 2016postVFP, 2017, 2018, 2022preEE, 2022postEE, 2023preBPix, 2023postBPix, 2024}
-        variation:
-            syst variation
+        shift:
+            no shift, shift up or shift down (determines the systematic - no shift: nominal, shift up: systup, shift down: systdown)
         muons:
             id_wp:
                 ID working point {loose, medium, tight, tight_HWW}
@@ -46,13 +47,13 @@ class TriggerWeights:
         events: ak.Array,
         weights: Type[Weights],
         year: str,
-        variation: str = "nominal",
+        shift: str = "nominal",
     ) -> None:
         # general
         self.events = events
         self.weights = weights
         self.year = year
-        self.variation = variation
+        self.shift = shift
         self.nano_version = get_nano_version(year)
 
         # muons
@@ -671,23 +672,23 @@ class TriggerWeights:
             electron_eta = ak.fill_none(in_electrons.eta, 0)
         return electron_pt, electron_eta
 
-    def get_electron_variation_key(self, variation, eff_type):
-        # keys for the variations in the json files from the EGamma POG, saved locally (electronHlt.json for example)
+    def get_electron_syst_key(self, syst, eff_type):
+        # keys for the systematics in the json files from the EGamma POG, saved locally (electronHlt.json for example)
         # electronHLT.json only contains the nominal value and up and down, so no separation in systematic and statistical uncertainty
         if eff_type == "sf":
-            if variation == "nominal":
-                variation_key = "sf"
+            if syst == "nominal":
+                syst_key = "sf"
             else:
-                variation_key = f"sf{variation}"
+                syst_key = f"sf{syst}"
         elif eff_type == "eff":
-            if variation == "nominal":
-                variation_key = "nom"
+            if syst == "nominal":
+                syst_key = "nom"
             else:
-                variation_key = variation
+                syst_key = syst
         else:
-            raise ValueError(f"Unknow efficiency type '{eff_type}' given to get_electron_variation_key.")
+            raise ValueError(f"Unknow efficiency type '{eff_type}' given to get_electron_syst_key.")
 
-        return variation_key
+        return syst_key
 
     def unflat_sf_singleLevent_singleLtrig(self, flat_sf: ak.Array, in_limit_mask: ak.Array, lepton_counts: ak.Array):
         """
@@ -844,7 +845,7 @@ class TriggerWeights:
         print("full_eff after filling None with 1: ", full_eff[0:10])
         return full_eff
 
-    def get_inputlist_and_cset_eff(self, particle, jsonkey, variation, pt, eta, abseta = []):
+    def get_inputlist_and_cset_eff(self, particle, jsonkey, syst, pt, eta, abseta = []):
         """
         Returns the list of inputs used to evaluate the efficiency / scale factor as well as what cset_eff to use for the evaluation.
         By cset_eff, we mean both the cset_eff_data/mc_eval. 
@@ -858,7 +859,7 @@ class TriggerWeights:
                 evaluate_eff_inputlist = [        
                     abseta if self.nano_version == "9" else eta,
                     pt,
-                    variation,
+                    syst,
                 ]
                 evaluate_sf_inputlist = evaluate_eff_inputlist
             else:
@@ -866,7 +867,7 @@ class TriggerWeights:
                 cset_eff_mc_eval = self.cset_eff[particle]["mc"]["Muon-HLT-McEff"]
                  
                 evaluate_eff_inputlist = [        
-                    variation,
+                    syst,
                     jsonkey,
                     abseta if self.nano_version == "9" else eta,
                     pt,
@@ -874,7 +875,7 @@ class TriggerWeights:
                 evaluate_sf_inputlist = [        
                     abseta if self.nano_version == "9" else eta,
                     pt,
-                    variation,
+                    syst,
                 ]
         elif particle == "electron":
             if self.use_electron_HWW_files:   
@@ -883,7 +884,7 @@ class TriggerWeights:
                 evaluate_eff_inputlist = [        
                     eta,
                     pt,
-                    variation,
+                    syst,
                 ]
                 evaluate_sf_inputlist = evaluate_eff_inputlist
             else: 
@@ -900,11 +901,11 @@ class TriggerWeights:
                     "2023postBPix": "2023PromptD",
                     "2024": "2024Prompt",
                 }
-                variation_key_sf = self.get_electron_variation_key(variation, "sf")
-                variation_key_eff = self.get_electron_variation_key(variation, "eff")
+                syst_key_sf = self.get_electron_syst_key(syst, "sf")
+                syst_key_eff = self.get_electron_syst_key(syst, "eff")
                 evaluate_eff_inputlist = [ 
                     year_map[self.year],
-                    variation_key_eff,
+                    syst_key_eff,
                     jsonkey, 
                     eta,
                     pt,
@@ -912,7 +913,7 @@ class TriggerWeights:
                 
                 evaluate_sf_inputlist = [ 
                     year_map[self.year],
-                    variation_key_sf,
+                    syst_key_sf,
                     jsonkey, 
                     eta,
                     pt,
@@ -923,7 +924,7 @@ class TriggerWeights:
             )
         return cset_eff_data_eval, cset_eff_mc_eval, evaluate_eff_inputlist, evaluate_sf_inputlist
 
-    def calculate_SingleMu_SF(self, jsonkey, has_sf_path, variation, leg_particles):
+    def calculate_SingleMu_SF(self, jsonkey, has_sf_path, syst, leg_particles):
         """
         Calculation of trigger SFs in case of workflow config asking to take into account muon trigger SFs 
         and when only SingleMu trigger flag provided.
@@ -938,7 +939,7 @@ class TriggerWeights:
         cset_eff_data_eval, cset_eff_mc_eval, evaluate_eff_inputlist, evaluate_sf_inputlist = self.get_inputlist_and_cset_eff(
             particle, 
             jsonkey,
-            variation,
+            syst,
             muon_pt, muon_eta, muon_abseta,
         )
             
@@ -967,7 +968,7 @@ class TriggerWeights:
             nominal_sf = full_data_eff / full_mc_eff
         return nominal_sf
 
-    def calculate_SingleEle_SF(self, jsonkey, has_sf_path, variation, leg_particles):
+    def calculate_SingleEle_SF(self, jsonkey, has_sf_path, syst, leg_particles):
         """
         Calculation of trigger SFs in case of workflow config asking to take into account electron trigger SFs 
         and when only SingleEle trigger flag provided.
@@ -985,7 +986,7 @@ class TriggerWeights:
         cset_eff_data_eval, cset_eff_mc_eval, evaluate_eff_inputlist, evaluate_sf_inputlist = self.get_inputlist_and_cset_eff(
             particle, 
             jsonkey,
-            variation,
+            syst,
             electron_pt, electron_eta
         )
 
@@ -1015,7 +1016,7 @@ class TriggerWeights:
             nominal_sf = full_data_eff / full_mc_eff
         return nominal_sf
     
-    def calculate_SingleMuSingleEle_SF(self, jsonkey_muon, jsonkey_electron, has_sf_path_muon, has_sf_path_electron, variation, leg_particles_muon, leg_particles_electron):
+    def calculate_SingleMuSingleEle_SF(self, jsonkey_muon, jsonkey_electron, has_sf_path_muon, has_sf_path_electron, syst, leg_particles_muon, leg_particles_electron):
         """
         Calculation of trigger SFs in case of workflow config asking to take into account muon and electron trigger SFs 
         and when only SingleMu and SingleEle trigger flags are provided.
@@ -1036,9 +1037,9 @@ class TriggerWeights:
         print("self.electrons_counts for muons = 1 & electrons not: ", self.electrons_counts[(self.muons_counts == 1) & (self.electrons_counts != 1)])
         print("self.muons_counts for electrons = 1 & muons not: ", self.muons_counts[(self.electrons_counts == 1) & (self.muons_counts != 1)])
         if ak.all(self.electrons_counts == 0):
-            nominal_sf = self.calculate_SingleMu_SF(jsonkey_muon, has_sf_path_muon, variation, leg_particles_muon)
+            nominal_sf = self.calculate_SingleMu_SF(jsonkey_muon, has_sf_path_muon, syst, leg_particles_muon)
         elif ak.all(self.muons_counts == 0):
-            nominal_sf = self.calculate_SingleEle_SF(jsonkey_electron, has_sf_path_electron, variation, leg_particles_electron)
+            nominal_sf = self.calculate_SingleEle_SF(jsonkey_electron, has_sf_path_electron, syst, leg_particles_electron)
         else:
             # case where we have fixed lepton flavours in at least one event
             # written for 1 muon 1 electron events, but also handles other cases (although better to check for those)
@@ -1049,7 +1050,7 @@ class TriggerWeights:
             cset_eff_data_eval_muon, cset_eff_mc_eval_muon, evaluate_eff_inputlist_muon, evaluate_sf_inputlist_muon = self.get_inputlist_and_cset_eff(
                 "muon", 
                 jsonkey_muon,
-                variation,
+                syst,
                 muon_pt, muon_eta, muon_abseta,
             )
 
@@ -1059,7 +1060,7 @@ class TriggerWeights:
             cset_eff_data_eval_electron, cset_eff_mc_eval_electron, evaluate_eff_inputlist_electron, evaluate_sf_inputlist_electron = self.get_inputlist_and_cset_eff(
                 "electron", 
                 jsonkey_electron,
-                variation,
+                syst,
                 electron_pt, electron_eta
             )
 
@@ -1099,12 +1100,12 @@ class TriggerWeights:
 
         return nominal_sf
 
-    def calculate_DoubleL_SF(self, jsonkey_muon, jsonkey_electron, has_sf_path_muon, has_sf_path_electron, variation, leg_particles_muon, leg_particles_electron):
-    """
-    Calculation of trigger SFs in case of workflow config asking to take into account muon and electron trigger SFs 
-    and when only SingleMu and SingleEle trigger flags are provided.
-    """
-
+    def calculate_DoubleL_SF(self, jsonkey_muon, jsonkey_electron, has_sf_path_muon, has_sf_path_electron, syst, leg_particles_muon, leg_particles_electron):
+        """
+        Calculation of trigger SFs in case of workflow config asking to take into account 
+        muon and electron trigger SFs and when only SingleMu and SingleEle trigger flags are provided.
+        """
+        return 0
         
     def add_trigger_weights(self, triggerSF_particles, triggerSFs_leptonWP_inputs, hlt_paths, dataset):
         """
@@ -1116,21 +1117,21 @@ class TriggerWeights:
             triggerSF_particles,
             triggerSFs_leptonWP_inputs,
             hlt_paths=hlt_paths,
-            variation="nominal",
+            syst="nominal",
         )
         
-        if self.variation == "nominal":
+        if self.shift == None:
             """
             # get 'up' and 'down' weights
             up_weights = self.get_hlt_weights(
                 id_wp=id_wp,
                 iso_wp=iso_wp,
-                variation="systup",
+                syst="systup",
             )
             down_weights = self.get_hlt_weights(
                 id_wp=id_wp,
                 iso_wp=iso_wp,
-                variation="systdown",
+                syst="systdown",
             )
             """
             # add nominal, up and down weights to weights container
@@ -1147,7 +1148,7 @@ class TriggerWeights:
                 weight=nominal_weights,
             )
         
-    def get_hlt_weights(self, triggerSF_particles, triggerSFs_leptonWP_inputs, hlt_paths, variation):
+    def get_hlt_weights(self, triggerSF_particles, triggerSFs_leptonWP_inputs, hlt_paths, syst):
         """Compute muon/electron HLT weights"""
         muon_id_wp = triggerSFs_leptonWP_inputs["muon"]["id"]
         muon_iso_wp = triggerSFs_leptonWP_inputs["muon"]["iso"]
@@ -1304,7 +1305,7 @@ class TriggerWeights:
                 
                 legs_electron, leg_particles_electron = self.get_trigger_legs(trigger_name_electron)
                 
-                nominal_sf = self.calculate_SingleMuSingleEle_SF(jsonkey_muon, jsonkey_electron, has_sf_path_muon, has_sf_path_electron, variation, leg_particles_muon, leg_particles_electron) 
+                nominal_sf = self.calculate_SingleMuSingleEle_SF(jsonkey_muon, jsonkey_electron, has_sf_path_muon, has_sf_path_electron, syst, leg_particles_muon, leg_particles_electron) 
 
                 ##########
                 
@@ -1331,7 +1332,7 @@ class TriggerWeights:
                 else:
                     has_sf_path = False 
                 legs, leg_particles = self.get_trigger_legs(trigger_name)
-                nominal_sf = self.calculate_SingleMu_SF(jsonkey, has_sf_path, variation, leg_particles)
+                nominal_sf = self.calculate_SingleMu_SF(jsonkey, has_sf_path, syst, leg_particles)
         
             case [True, False, True, False]:
             # only SingleEle and no double lepton trigger
@@ -1357,7 +1358,7 @@ class TriggerWeights:
                     has_sf_path = False 
                     
                 legs, leg_particles = self.get_trigger_legs(trigger_name)    
-                nominal_sf = self.calculate_SingleEle_SF(jsonkey, has_sf_path, variation, leg_particles)
+                nominal_sf = self.calculate_SingleEle_SF(jsonkey, has_sf_path, syst, leg_particles)
             case [False, True]:
             # only a double lepton trigger
                 print("Only a double lepton trigger was provided. Are you sure this is correct? At least one single lepton trigger is probably expected.")
