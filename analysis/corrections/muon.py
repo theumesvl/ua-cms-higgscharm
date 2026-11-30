@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 import correctionlib
 import numpy as np
 import awkward as ak
