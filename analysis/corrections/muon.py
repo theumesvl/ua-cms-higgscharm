@@ -48,27 +48,11 @@ class MuonWeights:
 
         self.flat_muons = ak.flatten(self.muons)
         self.muons_counts = ak.num(self.muons)
-        # get muon id/iso/HLT correction set
+
         # get muon id/iso/HLT correction set from muon POG
         self.cset = correctionlib.CorrectionSet.from_file(
             correction_files["muon"][year]
         )
-        # get muon HLT eff correction set
-        self.cset_eff = {}
-        self.cset_eff["mc"] = correctionlib.CorrectionSet.from_file(
-            correction_files["muon_hlt"][year]
-        )
-        self.cset_eff["data"] = correctionlib.CorrectionSet.from_file(
-            correction_files["muon_hlt"][year]
-        )
-        self.cset_eff["sf"] = correctionlib.CorrectionSet.from_file(
-            correction_files["muon"][year]
-        )
-        self.cset_eff_hlt = correctionlib.CorrectionSet.from_file(
-            correction_files["muon_hlt"][year]
-        )
-        self.cset_eff_data = self.cset_eff_hlt["Muon-HLT-DataEff"]
-        self.cset_eff_mc = self.cset_eff_hlt["Muon-HLT-McEff"]
 
     def add_id_weights(self, id_wp):
         """
