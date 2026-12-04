@@ -3,6 +3,8 @@ import awkward as ak
 import correctionlib
 import json
 import yaml
+import re ### NEW
+import itertools ### NEW
 from pathlib import Path
 from typing import Type
 from coffea.analysis_tools import Weights
@@ -448,7 +450,7 @@ class TriggerWeights:
             leg = legs[0]
             particle = leg_particles[0]
             jsonfile_paths = {
-                particle: {
+                1: {
                     "mc": [],
                     "data": [],
                     "sf": [],
@@ -466,13 +468,13 @@ class TriggerWeights:
                         else:
                             jsonfile_name = f"{leg}_pt_eta_efficiency.json"
                             
-                        jsonfile_paths[particle][eff_type].append(
+                        jsonfile_paths[1][eff_type].append(
                             f"{cset_files[eff_type]}{jsonfile_name}"
                         )
                 else:
-                    jsonfile_paths[particle]["mc"].append(correction_files[f"{particle}_hlt"][self.year])
-                    jsonfile_paths[particle]["data"].append(correction_files[f"{particle}_hlt"][self.year])
-                    jsonfile_paths[particle]["sf"].append(correction_files[f"{particle}"][self.year]) # the muon correction set from the POG contains the Single Muon scale factors                 
+                    jsonfile_paths[1]["mc"].append(correction_files[f"{particle}_hlt"][self.year])
+                    jsonfile_paths[1]["data"].append(correction_files[f"{particle}_hlt"][self.year])
+                    jsonfile_paths[1]["sf"].append(correction_files[f"{particle}"][self.year]) # the muon correction set from the POG contains the Single Muon scale factors                 
             elif particle == "electron":
                 if self.use_electron_HWW_files:
                     cset_files["mc"] = correction_files[f"{particle}_hlt_HWW_mc_eff"][self.year]
@@ -484,17 +486,17 @@ class TriggerWeights:
                             jsonfile_name = ""
                         else:
                             jsonfile_name = f"{leg}_pt_eta_efficiency.json"
-                        jsonfile_paths[particle][eff_type].append(
+                        jsonfile_paths[1][eff_type].append(
                             f"{cset_files[eff_type]}{jsonfile_name}"
                         )
                 elif year_key < 2022:
-                    jsonfile_paths[particle]["mc"].append(correction_files[f"{particle}_hlt_mc_eff"][self.year])
-                    jsonfile_paths[particle]["data"].append(correction_files[f"{particle}_hlt_data_eff"][self.year])
-                    jsonfile_paths[particle]["sf"].append(correction_files[f"{particle}_hlt"][self.year])
+                    jsonfile_paths[1]["mc"].append(correction_files[f"{particle}_hlt_mc_eff"][self.year])
+                    jsonfile_paths[1]["data"].append(correction_files[f"{particle}_hlt_data_eff"][self.year])
+                    jsonfile_paths[1]["sf"].append(correction_files[f"{particle}_hlt"][self.year])
                 else:
-                    jsonfile_paths[particle]["mc"].append(correction_files[f"{particle}_hlt"][self.year])
-                    jsonfile_paths[particle]["data"].append(correction_files[f"{particle}_hlt"][self.year])
-                    jsonfile_paths[particle]["sf"].append(correction_files[f"{particle}_hlt"][self.year]) # the electron correction set from the POG contains the Single Electron scale factors 
+                    jsonfile_paths[1]["mc"].append(correction_files[f"{particle}_hlt"][self.year])
+                    jsonfile_paths[1]["data"].append(correction_files[f"{particle}_hlt"][self.year])
+                    jsonfile_paths[1]["sf"].append(correction_files[f"{particle}_hlt"][self.year]) # the electron correction set from the POG contains the Single Electron scale factors 
             else:
                 raise ValueError(
                     f"Unknown leg_particle '{particle}' for determining trigger SF path."
@@ -502,17 +504,34 @@ class TriggerWeights:
                     
         elif trigger_type == "Double Lepton Trigger":
             # in this case, always the efficiencies must be used instead of the scale factors
-            legnumber = 1
-            for leg in legs:
-                particle = leg_particles[legnumber-1]
-                jsonfile_paths = {
-                    particle: {
-                        "mc": [],
-                        "data": [],
-                        "sf": [],
-                    }
-                }
+            n_legs = len(legs)
+            jsonfile_paths = {
+                legnumber: {
+                    "mc": [],
+                    "data": [],
+                    "sf": [],
+                } for legnumber in range(1, n_legs + 1)
+            }
+            display(JSON(json.loads(json.dumps(jsonfile_paths))))  
+            for legnumber, (leg, particle) in enumerate(zip(legs, leg_particles), start=1):
+                ### NEW ###
+                # file naming of the leg efficiencies:
+                # - same flavour (DiMu, DiEle): efficiencies stored per trigger and leg number,
+                #   e.g. Mu17_Mu8_leg1_pt_eta_efficiency.json
+                # - mixed flavour (MuEle): efficiencies stored per leg for muons,
+                #   e.g. Mu23_pt_eta_efficiency.json (muon folder), but Ele_23_Ele12_leg1_pt_eta_efficiency.json (electron folder)
+                
+                ### ^^^ ###
+                ### ||| ###
+                ### NEW ###
+                    
                 if particle == "muon":
+                    # set correct json file name for HWW WPs
+                    if len(set(leg_particles)) == 1:
+                        leg_jsonfile_name = f"{legs[0]}_{legs[1]}_leg{legnumber}_pt_eta_efficiency.json"
+                    else:
+                        leg_jsonfile_name = f"{leg}_pt_eta_efficiency.json"
+                        
                     if self.use_muon_HWW_files:
                         cset_files["mc"] = correction_files[f"{particle}_hlt_HWW_mc_eff"][self.year]
                         cset_files["data"] = correction_files[f"{particle}_hlt_HWW_data_eff"][self.year]
@@ -520,22 +539,25 @@ class TriggerWeights:
                         for eff_type in eff_types:
                             if eff_type == "sf":
                                 # for HWW working points, no scale factors immediately available: need to be calculated with efficiencies
-                                jsonfile_name_leg1 = ""
-                                jsonfile_name_leg2 = ""
+                                jsonfile_name_leg = ""
                             else:
-                                jsonfile_name_leg1 = f"{legs[0]}_{legs[1]}_leg1_pt_eta_efficiency.json"
-                                jsonfile_name_leg2 = f"{legs[0]}_{legs[1]}_leg2_pt_eta_efficiency.json"
-                            jsonfile_paths[particle][eff_type].append(
-                                f"{cset_files[eff_type]}{jsonfile_name_leg1}"
-                            )
-                            jsonfile_paths[particle][eff_type].append(
-                                f"{cset_files[eff_type]}{jsonfile_name_leg2}" 
+                                jsonfile_name_leg = leg_jsonfile_name
+                            jsonfile_paths[legnumber][eff_type].append(
+                                f"{cset_files[eff_type]}{jsonfile_name_leg}"
                             )
                     else:
-                        jsonfile_paths[particle]["mc"].append(correction_files[f"{particle}_hlt"][self.year])
-                        jsonfile_paths[particle]["data"].append(correction_files[f"{particle}_hlt"][self.year])
-                        jsonfile_paths[particle]["sf"].append(correction_files[f"{particle}"][self.year]) # the muon correction set from the POG contains the Single Muon scale factors 
+                        jsonfile_paths[legnumber]["mc"].append(correction_files[f"{particle}_hlt"][self.year])
+                        jsonfile_paths[legnumber]["data"].append(correction_files[f"{particle}_hlt"][self.year])
+                        jsonfile_paths[legnumber]["sf"].append(correction_files[f"{particle}"][self.year]) # the muon correction set from the POG contains the Single Muon scale factors 
                 elif particle == "electron":
+                    # set correct json file name for HWW WPs
+                    if len(set(leg_particles)) == 1:  
+                        leg_jsonfile_name = f"{legs[0]}_{legs[1]}_leg{legnumber}_pt_eta_efficiency.json"
+                    else:
+                        if leg == "Ele12":
+                            leg_jsonfile_name = f"Ele23_{leg}_leg2_pt_eta_efficiency.json"
+                        elif leg == "Ele23":
+                            leg_jsonfile_name = f"{leg}_Ele12_leg1_pt_eta_efficiency.json"                        
                     if self.use_electron_HWW_files:
                         cset_files["mc"] = correction_files[f"{particle}_hlt_HWW_mc_eff"][self.year]
                         cset_files["data"] = correction_files[f"{particle}_hlt_HWW_data_eff"][self.year]
@@ -545,23 +567,22 @@ class TriggerWeights:
                                 # for HWW working points, no scale factors immediately available: need to be calculated with efficiencies
                                 jsonfile_name_leg = ""
                             else:
-                                jsonfile_name_leg = f"{legs[0]}_{legs[1]}_leg{legnumber}_pt_eta_efficiency.json"
-                            jsonfile_paths[particle][eff_type].append(
+                                jsonfile_name_leg = leg_jsonfile_name
+                            jsonfile_paths[legnumber][eff_type].append(
                                 f"{cset_files[eff_type]}{jsonfile_name_leg}"
                             )
                     elif year_key < 2022:
-                        jsonfile_paths[particle]["mc"].append(correction_files[f"{particle}_hlt_mc_eff"][self.year])
-                        jsonfile_paths[particle]["data"].append(correction_files[f"{particle}_hlt_data_eff"][self.year])
-                        jsonfile_paths[particle]["sf"].append(correction_files[f"{particle}_hlt"][self.year])
+                        jsonfile_paths[legnumber]["mc"].append(correction_files[f"{particle}_hlt_mc_eff"][self.year])
+                        jsonfile_paths[legnumber]["data"].append(correction_files[f"{particle}_hlt_data_eff"][self.year])
+                        jsonfile_paths[legnumber]["sf"].append(correction_files[f"{particle}_hlt"][self.year])
                     else:
-                        jsonfile_paths[particle]["mc"].append(correction_files[f"{particle}_hlt"][self.year])
-                        jsonfile_paths[particle]["data"].append(correction_files[f"{particle}_hlt"][self.year])
-                        jsonfile_paths[particle]["sf"].append(correction_files[f"{particle}_hlt"][self.year]) # the electron correction set from the POG contains the Single Electron scale factors 
+                        jsonfile_paths[legnumber]["mc"].append(correction_files[f"{particle}_hlt"][self.year])
+                        jsonfile_paths[legnumber]["data"].append(correction_files[f"{particle}_hlt"][self.year])
+                        jsonfile_paths[legnumber]["sf"].append(correction_files[f"{particle}_hlt"][self.year]) # the electron correction set from the POG contains the Single Electron scale factors 
                 else:
                     raise ValueError(
                         f"Unknown leg_particle '{particle}' for determining trigger SF path."
                     ) 
-                legnumber += 1
         else:
             print(f"WARNING: provided trigger type {trigger_type} not recognized for retrieving correctionset path.")  
         return jsonfile_paths
@@ -671,6 +692,51 @@ class TriggerWeights:
             electron_pt = ak.fill_none(in_electrons.pt, 25)
             electron_eta = ak.fill_none(in_electrons.eta, 0)
         return electron_pt, electron_eta
+
+    def get_leading_lepton_kinematics(self, particle, leg_particles):
+        ### NEW
+        """
+        Event-level pt, eta, abseta of the leading muon or electron, plus a boolean mask
+        that is True if the event has such a lepton inside the efficiency-file binning.
+        Events without such a lepton get dummy in-range values (so correctionlib does not
+        error); they are switched off later with the mask.
+        """
+        if particle == "muon":
+            leptons = self.muons
+            counts = self.muons_counts
+            flat_in_mask = self.get_muons_in_SFbinning_mask(leg_particles)
+        elif particle == "electron":
+            leptons = self.electrons
+            counts = self.electrons_counts
+            flat_in_mask = self.get_electrons_in_SFbinning_mask(leg_particles)
+        else:
+            raise ValueError(f"Unknown particle '{particle}' in get_leading_lepton_kinematics.")
+
+        # mask of the leading lepton (False if the event has no lepton of this flavour)
+        in_mask = ak.fill_none(ak.firsts(ak.unflatten(flat_in_mask, counts)), False)
+
+        leading = ak.firsts(leptons)
+        pt = ak.to_numpy(ak.fill_none(leading.pt, 30.0))
+        eta = ak.to_numpy(ak.fill_none(leading.eta, 0.0))
+        in_mask = ak.to_numpy(in_mask)
+
+        # Leptons outside the SF binning get dummy in-range values: correctionlib evaluates
+        # every entry and errors on out-of-range values. These events are excluded afterwards
+        # via the mask (SF = 1), so the dummy values are never used.
+        pt = np.where(in_mask, pt, 30.0)
+        eta = np.where(in_mask, eta, 0.0)
+        return pt, eta, np.abs(eta), in_mask
+
+    def evaluate_HWW_leg_eff(self, particle, cset, jsonkey, syst, pt, eta, abseta):
+        ### NEW
+        """Evaluate a per-leg trigger efficiency from an HWW efficiency json."""
+        if particle == "muon":
+            inputs = [abseta if self.nano_version == "9" else eta, pt, syst]
+        elif particle == "electron":
+            inputs = [eta, pt, syst]
+        else:
+            raise ValueError(f"Unknown particle '{particle}' in evaluate_HWW_leg_eff.")
+        return cset[jsonkey].evaluate(*inputs)
 
     def get_electron_syst_key(self, syst, eff_type):
         # keys for the systematics in the json files from the EGamma POG, saved locally (electronHlt.json for example)
@@ -1099,13 +1165,86 @@ class TriggerWeights:
             nominal_sf = full_data_eff / full_mc_eff            
 
         return nominal_sf
+        
+    def get_leg_threshold(self, leg):
+        ### NEW
+        """'Mu23' -> 23, 'Ele12' -> 12, 'IsoMu24' -> 24"""
+        match = re.search(r"\d+", leg)
+        if match is None:
+            raise ValueError(f"Could not extract a pT threshold from trigger leg '{leg}'.")
+        return int(match.group())
 
-    def calculate_DoubleL_SF(self, jsonkey_muon, jsonkey_electron, has_sf_path_muon, has_sf_path_electron, syst, leg_particles_muon, leg_particles_electron):
+    def calculate_DoubleL_SF(self, dilep_triggers, syst):
+        ### NEW
         """
-        Calculation of trigger SFs in case of workflow config asking to take into account 
-        muon and electron trigger SFs and when only SingleMu and SingleEle trigger flags are provided.
+        Trigger SF for the OR of all double lepton triggers of one flag
+        (e.g. Mu23_Ele12 OR Mu12_Ele23), using the leading muon and leading electron.
+
+        P(OR) via inclusion-exclusion over the triggers. For a subset S of triggers, all of
+        them fire if the muon passes the highest muon threshold in S and the electron passes
+        the highest electron threshold in S (nested legs), so
+            P(all of S) = eff_mu(max mu thr in S) * eff_e(max ele thr in S)
+        For 2 triggers: eff = eff_mu(23)*eff_e(12) + eff_mu(12)*eff_e(23) - eff_mu(23)*eff_e(23)
+        SF = eff_data / eff_mc, set to 1 for events without an in-range muon AND electron.
         """
-        return 0
+        leg_particles = dilep_triggers[0]["leg_particles"]
+        if sorted(leg_particles) != ["electron", "muon"]:
+            raise NotImplementedError(
+                f"calculate_DoubleL_SF is only implemented for MuEle triggers, got legs {leg_particles}."
+            )
+
+        # 1) kinematics of the leading muon and electron per event
+        kin = {
+            particle: self.get_leading_lepton_kinematics(particle, leg_particles)
+            for particle in ["muon", "electron"]
+        }
+        valid = kin["muon"][3] & kin["electron"][3]
+
+        # 2) evaluate each leg efficiency once: effs[eff_type][particle][threshold]
+        effs = {eff_type: {"muon": {}, "electron": {}} for eff_type in ["mc", "data"]}
+        for trig in dilep_triggers:
+            for leg in trig["legs"]:
+                particle, thr = leg["particle"], leg["threshold"]
+                pt, eta, abseta, _ = kin[particle]
+                for eff_type in ["mc", "data"]:
+                    if thr not in effs[eff_type][particle]:
+                        effs[eff_type][particle][thr] = self.evaluate_HWW_leg_eff(
+                            particle, leg["cset"][eff_type], leg["jsonkey"], syst, pt, eta, abseta
+                        )
+
+        # 3) thresholds of each trigger, e.g. [{"muon": 23, "electron": 12}, {"muon": 12, "electron": 23}]
+        trig_thresholds = [
+            {leg["particle"]: leg["threshold"] for leg in trig["legs"]} for trig in dilep_triggers
+        ]
+
+        # 4) combined event efficiency (inclusion-exclusion) for data and mc
+        full_eff = {}
+        for eff_type in ["mc", "data"]:
+            total = np.zeros(len(valid))
+            for n in range(1, len(trig_thresholds) + 1):
+                for subset in itertools.combinations(trig_thresholds, n):
+                    mu_thr = max(t["muon"] for t in subset)
+                    ele_thr = max(t["electron"] for t in subset)
+                    p_all = effs[eff_type]["muon"][mu_thr] * effs[eff_type]["electron"][ele_thr]
+                    total = total + (-1) ** (n + 1) * p_all
+            full_eff[eff_type] = total
+
+        # 5) scale factor, 1 where not applicable
+        good = valid & (full_eff["mc"] > 0)
+        sf = np.where(good, full_eff["data"] / np.where(good, full_eff["mc"], 1.0), 1.0)
+
+        print(f"DoubleL SF: {good.sum()} / {len(good)} events with an in-range muon+electron pair.")
+        print("full data eff:", full_eff["data"][good][:10])
+        print("full mc eff:  ", full_eff["mc"][good][:10])
+        print("sf:           ", sf[good][:10])
+        return sf
+    
+    #def calculate_DoubleL_SF(self, jsonkey_muon, jsonkey_electron, has_sf_path_muon, has_sf_path_electron, syst, leg_particles_muon, leg_particles_electron):
+        #"""
+        #Calculation of trigger SFs in case of workflow config asking to take into account 
+        #muon and electron trigger SFs and when only SingleMu and SingleEle trigger flags are provided.
+        #"""
+        #return 0
         
     def add_trigger_weights(self, triggerSF_particles, triggerSFs_leptonWP_inputs, hlt_paths, dataset):
         """
@@ -1207,11 +1346,12 @@ class TriggerWeights:
                                 ) 
                             else:
                                 continue
-                            
+                        display(JSON(json.loads(json.dumps(flags_with_triggernames))))    
                         # Store the correct path to the efficiency json for each leg 
                         for eff_type in eff_types:
-                            print("cset_filepaths[eff_type]", cset_filepaths[leg_particle][eff_type])
-                            flags_with_triggernames[trigger_type][trigger_flag][trigger_name][f"cset_{eff_type}_filepath_leg{legnumber}"] = cset_filepaths[leg_particle][eff_type][legnumber-1]
+                            print("cset_filepaths[eff_type]", cset_filepaths)
+                            display(JSON(json.loads(json.dumps(cset_filepaths))))    
+                            flags_with_triggernames[trigger_type][trigger_flag][trigger_name][f"cset_{eff_type}_filepath_leg{legnumber}"] = cset_filepaths[legnumber][eff_type][0]
                         
                         legnumber += 1
     
@@ -1360,8 +1500,37 @@ class TriggerWeights:
                 legs, leg_particles = self.get_trigger_legs(trigger_name)    
                 nominal_sf = self.calculate_SingleEle_SF(jsonkey, has_sf_path, syst, leg_particles)
             case [False, True]:
+                ### NEW
             # only a double lepton trigger
                 print("Only a double lepton trigger was provided. Are you sure this is correct? At least one single lepton trigger is probably expected.")
+                trigger_type = "Double Lepton Trigger"
+                dilep_flags = list(flags_with_triggernames[trigger_type].keys())
+                if len(dilep_flags) != 1:
+                    raise NotImplementedError(
+                        f"Only one double lepton trigger flag at a time is supported for now, got {dilep_flags}."
+                    )
+                trigger_flag = dilep_flags[0]
+
+                dilep_triggers = []
+                for trigger_name, info in flags_with_triggernames[trigger_type][trigger_flag].items():
+                    legs, leg_particles = self.get_trigger_legs(trigger_name)
+                    leg_infos = []
+                    for legnumber, (leg, particle) in enumerate(zip(legs, leg_particles), start=1):
+                        leg_infos.append({
+                            "leg": leg,
+                            "particle": particle,
+                            "threshold": self.get_leg_threshold(leg),
+                            "jsonkey": info[f"jsonkey{legnumber}"],
+                            "cset": {
+                                eff_type: correctionlib.CorrectionSet.from_file(
+                                    info[f"cset_{eff_type}_filepath_leg{legnumber}"]
+                                )
+                                for eff_type in ["mc", "data"]
+                            },
+                        })
+                    dilep_triggers.append({"name": trigger_name, "legs": leg_infos, "leg_particles": leg_particles})
+
+                nominal_sf = self.calculate_DoubleL_SF(dilep_triggers, syst)
             case [True, True, True, True]:
             # calculate scale factor for combination of SingleMu, SingleEle and double lepton
                 print('WARNING: Only the single and double lepton trigger scale factor application is implemented, so if you provided also triggers for more than 2 leptons, those efficiencies are not taken into account.')
