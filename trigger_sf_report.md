@@ -1,6 +1,6 @@
 # Trigger SF test report
 
-Generated 2026-12-07 07:04 by trigger_sf_report.ipynb, running analysis/corrections/trigger.py (sha256 6d23c5a6e464).
+Generated 2026-12-07 07:04 by trigger_sf_report.ipynb, running analysis/corrections/trigger.py 
 
 Events: first 20000 entries of ZHto2Zto4L (2022preEE), 2213 with >= 1 selected lepton (hww object selection, no lepton corrections). Lepton working points: muon tight_HWW (id, iso, promptMVA), electron Medium + ttHMVA_Run3. For each case hlt_paths and event_weights: trigger: flags contain exactly the listed flags.
 
@@ -40,9 +40,9 @@ Code log:
     WARNING: Double Lepton Trigger does not have any triggers listed in the workflow config file.
     Only SingleMu and SingleEle, but no double lepton trigger provided. Applying the SingleMu and SingleEle trigger SF to all events with 1 or more muons.
 
-**Agreement code vs independent calculation** (all events): max |d eff_data| = 9.0e-01, max |d eff_MC| = 9.2e-01, max |d SF| = 9.3e-01, events with |d SF| > 1e-6: 302
+**Agreement code vs independent calculation** (all events): max |d eff_data| = 9.0e-01, max |d eff_MC| = 9.2e-01, max \|d SF\| = 9.3e-01, events with \|d SF\| > 1e-6: 302
 
-Events with the largest |d SF| (of 302):
+Events with the largest \|d SF\| (of 302):
 
 | event | channel | leptons (pT/eta) | eff data code | eff data indep. | eff MC code | eff MC indep. | SF code | SF indep. |
 |---|---|---|---|---|---|---|---|---|
@@ -163,7 +163,7 @@ Code log:
     Only double lepton triggers are used for the trigger SF. Are you sure this is correct? At least one single lepton trigger is probably expected.
     DoubleL SF: 1443 / 2213 events with >= 2 lepton(s), 1131 of them with SF = 0 (eff_mc = 0 and no trigger without SF can fire).
 
-**Agreement code vs independent calculation** (all events): max |d eff_data| = 1.1e-16, max |d eff_MC| = 1.1e-16, max |d SF| = 1.1e-16, events with |d SF| > 1e-6: 0
+**Agreement code vs independent calculation** (all events): max |d eff_data| = 1.1e-16, max |d eff_MC| = 1.1e-16, max \|d SF\| = 1.1e-16, events with \|d SF\| > 1e-6: 0
 
 Events with the largest SF from the code:
 
@@ -265,7 +265,7 @@ Code log:
     Only double lepton triggers are used for the trigger SF. Are you sure this is correct? At least one single lepton trigger is probably expected.
     DoubleL SF: 1443 / 2213 events with >= 2 lepton(s), 836 of them with SF = 0 (eff_mc = 0 and no trigger without SF can fire).
 
-**Agreement code vs independent calculation** (all events): max |d eff_data| = 1.1e-16, max |d eff_MC| = 0.0e+00, max |d SF| = 4.4e-16, events with |d SF| > 1e-6: 0
+**Agreement code vs independent calculation** (all events): max |d eff_data| = 1.1e-16, max |d eff_MC| = 0.0e+00, max \|d SF\| = 4.4e-16, events with \|d SF\| > 1e-6: 0
 
 Events with the largest SF from the code:
 
@@ -361,7 +361,7 @@ Code log:
     Single and double lepton triggers are combined into one OR for the trigger SF.
     DoubleL SF: 2213 / 2213 events with >= 1 lepton(s), 232 of them with SF = 0 (eff_mc = 0 and no trigger without SF can fire).
 
-**Agreement code vs independent calculation** (all events): max |d eff_data| = 3.3e-16, max |d eff_MC| = 3.3e-16, max |d SF| = 6.7e-16, events with |d SF| > 1e-6: 0
+**Agreement code vs independent calculation** (all events): max |d eff_data| = 3.3e-16, max |d eff_MC| = 3.3e-16, max \|d SF\| = 6.7e-16, events with \|d SF\| > 1e-6: 0
 
 Events with the largest SF from the code:
 
