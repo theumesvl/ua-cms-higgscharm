@@ -6,7 +6,7 @@ Events: first 20000 entries of ZHto2Zto4L (2022preEE), 2213 with >= 1 selected l
 
 ## Summary
 
-| case | flags | code path | max d eff_data | max d eff_MC | max d SF | events |d SF| > 1e-6 |
+| case | flags | code path | max d eff_data | max d eff_MC | max d SF | events \|d SF\| > 1e-6 |
 |---|---|---|---|---|---|---|
 | A | SingleMu, SingleEle | single lepton code (calculate_SingleMuSingleEle_SF) | 9.0e-01 | 9.2e-01 | 9.3e-01 | 302 |
 | B | MuEle_HWW | OR of all triggers (calculate_DoubleL_SF) | 1.1e-16 | 1.1e-16 | 1.1e-16 | 0 |
