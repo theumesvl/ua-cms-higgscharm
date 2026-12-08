@@ -263,6 +263,11 @@ class BaseProcessor(processor.ProcessorABC):
                 )
                 if self._routeb is not None and shift is None and self.is_mc:
                     self._routeb_3fs_pdf(pruned_ev, dataset, weights_container)
+                # overview of the applied corrections (written next to the output file by submit.py)
+                from analysis.corrections.summary import corrections_summary_to_set
+                output.setdefault("corrections_summary", set()).update(
+                    corrections_summary_to_set(weights_container, year=year, dataset=dataset)
+                )
                 # get analysis variables map
                 variables_map = {}
                 for variable, axis in self.histogram_config.axes.items():

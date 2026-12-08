@@ -3,6 +3,7 @@ from coffea.analysis_tools import Weights
 from analysis.filesets.utils import get_nano_version
 from analysis.corrections.muon import MuonWeights
 from analysis.corrections.trigger import TriggerWeights
+from analysis.corrections.summary import add_summary_entries
 from analysis.corrections.ctag import CTagCorrector
 from analysis.corrections.ctag2d import CTag2DCorrector
 from analysis.corrections.jetvetomaps import jet_veto
@@ -246,20 +247,6 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, category, shift):
                             iso_wp=weights_config["muon"]["iso"],
                             promptMVA_wp=weights_config["muon"]["promptMVA"],
                         )
-                    if "trigger" in weights_config["muon"]:
-                        if weights_config["muon"]["trigger"]:
-                            print("Muon trigger found in weights_config: adding muon working points for trigger weights.")
-                            if "id" in weights_config["muon"]:
-                                triggerSFs_leptonWP_inputs["muon"]["id"] = weights_config["muon"]["id"]
-                            if "iso" in weights_config["muon"]:
-                                triggerSFs_leptonWP_inputs["muon"]["iso"] = weights_config["muon"]["iso"]
-                            if "promptMVA" in weights_config["muon"]:
-                                triggerSFs_leptonWP_inputs["muon"]["promptMVA"] = weights_config["muon"]["promptMVA"]
-
-                            print("Setting 'apply lepton trigger SFs' to True.")
-                            apply_lepton_triggerSF = True
-                            triggerSF_particles.append("muon")
-                            
         if "electron" in weights_config:
             if weights_config["electron"]:
                 if "selected_electrons" in pruned_ev.fields:
@@ -292,23 +279,26 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, category, shift):
                             elif nano_version == "15":
                                 electron_weights.add_reco_weights("Reco20to75")
                                 electron_weights.add_reco_weights("RecoAbove75")
-                    if "trigger" in weights_config["electron"]:                          
-                        if weights_config["electron"]["trigger"]: 
-                            print("Electron trigger found in weights_config: adding electron working points for trigger weights.") 
-                            if "id" in weights_config["electron"]:
-                                triggerSFs_leptonWP_inputs["electron"]["id"] = weights_config["electron"]["id"]
-                            if "promptMVA" in weights_config["electron"]:
-                                triggerSFs_leptonWP_inputs["electron"]["promptMVA"] = weights_config["electron"]["promptMVA"]
-
-                            print("Setting 'apply lepton trigger SFs' to True.")
-                            apply_lepton_triggerSF = True  
-                            triggerSF_particles.append("electron")
-        ### WIP: make sure that triggers can be used without applying SFs when SF not available.
-        ### e.g. MuEle flag is provided, so MuEle trigger applied, but SF are not available
-        ### When muon and electron trigger correction set to True, instead of an error: we should
-        ### get a printed out message warning that these SFs are not available yet, and that just Single Lepton
-        ### triger SFs are applied
-        if apply_lepton_triggerSF:
+        # trigger SFs: only for the trigger flags listed under event_weights: trigger: flags in the workflow config
+        # (no 'trigger' entry or no flags listed: no trigger SFs, without error).
+        # The lepton working points for the trigger efficiencies are the id/iso/promptMVA entries under
+        # event_weights: muon / electron; which leptons are needed follows from the legs of the listed triggers.
+        trigger_sf_config = weights_config.get("trigger")
+        if isinstance(trigger_sf_config, list): # short form: trigger: [MuEle_HWW, ...]
+            trigger_sf_config = {"flags": trigger_sf_config}
+        for particle in ["muon", "electron"]:
+            particle_config = weights_config.get(particle) or {}
+            if "trigger" in particle_config:
+                print(f"NOTE: event_weights: {particle}: trigger is not used anymore: trigger SFs are set with event_weights: trigger: flags.")
+            for wp in triggerSFs_leptonWP_inputs[particle]:
+                if particle_config.get(wp):
+                    triggerSFs_leptonWP_inputs[particle][wp] = particle_config[wp]
+        # leptons with a working point configured: trigger efficiencies can be chosen for these
+        triggerSF_particles = [particle for particle in ["muon", "electron"] if triggerSFs_leptonWP_inputs[particle]["id"]]
+        if not trigger_sf_config or not trigger_sf_config.get("flags"):
+            print("No trigger flags listed under event_weights: trigger in the workflow config: no trigger SFs applied.")
+            add_summary_entries(weights_container, "trigger", [{"status": "not applied (no trigger flags listed under event_weights: trigger: flags)"}])
+        else:
             print("Trying to get trigger corrections.")
             trigger_weights = TriggerWeights(
                 events=pruned_ev,
@@ -321,6 +311,7 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, category, shift):
                 triggerSFs_leptonWP_inputs,
                 hlt_paths=workflow_config.event_selection["hlt_paths"],
                 dataset=dataset,
+                trigger_sf_config=trigger_sf_config,
             )
 
         if "ctagging" in weights_config:

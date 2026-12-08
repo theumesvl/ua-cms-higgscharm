@@ -139,3 +139,6 @@ if __name__ == "__main__":
         save(out, f"{savepath}.coffea")
     elif args.output_format == "root":
         write_root(out, savepath, args)
+    # overview of the applied corrections, next to the output file
+    from analysis.corrections.summary import write_corrections_summary
+    write_corrections_summary(out, savepath)
