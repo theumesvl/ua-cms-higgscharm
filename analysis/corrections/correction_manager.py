@@ -1,4 +1,5 @@
 import numpy as np
+import awkward as ak
 from coffea.analysis_tools import Weights
 from analysis.filesets.utils import get_nano_version
 from analysis.corrections.muon import MuonWeights
@@ -84,7 +85,7 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, variation="nominal
             if weights_config["lhescaleWeight"]:
                 if "LHEScaleWeight" in pruned_ev.fields:
                     add_scalevar_weight(
-                        events=pruned_ev, weights_container=weights_container
+                        events=pruned_ev, weights_container=weights_container, variation="diagnostic"
                     )
         if "nnlopsWeight" in weights_config:
             if weights_config["nnlopsWeight"]:
@@ -187,5 +188,27 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, variation="nominal
                 ctag_corrector.add_ctag_weights(flavor="light")
     else:
         weights_container.add("weight", np.ones(len(pruned_ev)))
+    # DEBUG
+    print(f"\n===== WEIGHT DEBUG: {dataset} =====")
+    print("n events:", len(pruned_ev))
+    print("weight variations:", weights_container.variations)
+    
+    for name, values in weights_container._weights.items():
+        values = ak.Array(values)
+    
+        print(
+            f"{name:30s}: "
+            f"min={ak.min(values):.6e}, "
+            f"max={ak.max(values):.6e}, "
+            f"sum={ak.sum(values):.6e}, "
+            f"mean={ak.mean(values):.6e}"
+        )
+    
+    print(
+        "TOTAL: "
+        f"min={ak.min(weights_container.weight()):.6e}, "
+        f"max={ak.max(weights_container.weight()):.6e}, "
+        f"sum={ak.sum(weights_container.weight()):.6e}"
+    )
     return weights_container
 

@@ -86,7 +86,7 @@ object_selection:
 event_selection:
   hlt_paths:
     MuonEG:
-      - MuEle
+      - MuEle_HWW
     Muon:
       - SingleMu
     EGamma:
@@ -142,7 +142,7 @@ corrections:
     genWeight: true
     pileupWeight: true
     partonshowerWeight: true
-    lhepdfWeight: true
+    lhepdfWeight: false
     lhescaleWeight: true
     nnlopsWeight: true
     muon:
@@ -701,6 +701,83 @@ histogram_config:
       stop: 4
       label: c-jet multiplicity(Jet 1 + Jet 2 + Jet 3)
       expression: ak.values_astype(ak.fill_none(ak.pad_none(objects['jets'], target=3)[:, 0].hadronFlavour == 4, False), int)+ak.values_astype(ak.fill_none(ak.pad_none(objects['jets'], target=3)[:, 1].hadronFlavour == 4, False), int)+ak.values_astype(ak.fill_none(ak.pad_none(objects['jets'], target=3)[:, 2].hadronFlavour == 4, False), int)
+    LHEPdfWeight0:
+      type: Regular
+      bins: 100
+      start: -2
+      stop: 2
+      label: LHEPdfWeight[0]
+      expression: events.LHEPdfWeight[:, 0]
+    LHEPdfWeight1:
+      type: Regular
+      bins: 100
+      start: -2
+      stop: 2
+      label: LHEPdfWeight[1]
+      expression: events.LHEPdfWeight[:, 1]
+    LHEScaleWeight0:
+      type: Regular
+      bins: 500
+      start: -5
+      stop: 5
+      label: LHEScaleWeight[0]
+      expression: events.LHEScaleWeight[:, 0]
+    LHEScaleWeight1:
+      type: Regular
+      bins: 500
+      start: -5
+      stop: 5
+      label: LHEScaleWeight[1]
+      expression: events.LHEScaleWeight[:, 1]
+    LHEScaleWeight2:
+      type: Regular
+      bins: 500
+      start: -5
+      stop: 5
+      label: LHEScaleWeight[2]
+      expression: events.LHEScaleWeight[:, 2]
+    LHEScaleWeight3:
+      type: Regular
+      bins: 500
+      start: -5
+      stop: 5
+      label: LHEScaleWeight[3]
+      expression: events.LHEScaleWeight[:, 3]
+    LHEScaleWeight4:
+      type: Regular
+      bins: 500
+      start: -5
+      stop: 5
+      label: LHEScaleWeight[4]
+      expression: events.LHEScaleWeight[:, 4]
+    LHEScaleWeight5:
+      type: Regular
+      bins: 500
+      start: -5
+      stop: 5
+      label: LHEScaleWeight[5]
+      expression: events.LHEScaleWeight[:, 5]
+    LHEScaleWeight6:
+      type: Regular
+      bins: 500
+      start: -5
+      stop: 5
+      label: LHEScaleWeight[6]
+      expression: events.LHEScaleWeight[:, 6]
+    LHEScaleWeight7:
+      type: Regular
+      bins: 500
+      start: -5
+      stop: 5
+      label: LHEScaleWeight[7]
+      expression: events.LHEScaleWeight[:, 7]
+    LHEScaleWeight8:
+      type: Regular
+      bins: 500
+      start: -5
+      stop: 5
+      label: LHEScaleWeight[8]
+      expression: events.LHEScaleWeight[:, 8]
   layout:
     dilepton_mass:
       - dilepton_mass
@@ -790,5 +867,27 @@ histogram_config:
       - delta_phi_llPlusMET_jet2
     delta_phi_llPlusMET_jet3:
       - delta_phi_llPlusMET_jet3
+    LHEPdfWeight0:
+      - LHEPdfWeight0
+    LHEPdfWeight1:
+      - LHEPdfWeight1
+    LHEScaleWeight0:
+      - LHEScaleWeight0
+    LHEScaleWeight1:
+      - LHEScaleWeight1
+    LHEScaleWeight2:
+      - LHEScaleWeight2
+    LHEScaleWeight3:
+      - LHEScaleWeight3
+    LHEScaleWeight4:
+      - LHEScaleWeight4
+    LHEScaleWeight5:
+      - LHEScaleWeight5
+    LHEScaleWeight6:
+      - LHEScaleWeight6
+    LHEScaleWeight7:
+      - LHEScaleWeight7
+    LHEScaleWeight8:
+      - LHEScaleWeight8
   add_syst_axis: true
   add_weight: true
