@@ -24,10 +24,16 @@ The SF is built from PER-LEG efficiencies, not from per-trigger scale factors:
          threshold t also passes all legs of that flavour with lower thresholds. This is equivalent to drawing ONE
          uniform random number u per lepton and saying the lepton passes leg j if u < eff_j.
      (b) different leptons fire their legs INDEPENDENTLY (no correlation between leptons is modelled; extra
-         filters such as DZ are not modelled either). !!!DZ TO BE IMPLEMENTED!!!
+         the DZ filter is treated in (c)).
+     (c) triggers with a DZ filter (a "DZ" piece in the name, e.g. Mu17_TrkIsoVVL_Mu8_TrkIsoVVL_DZ_Mass3p8) fire with
+         probability eff(legs) x eff_DZ, with eff_DZ measured per channel (ee, mumu, emu) in data and MC, as in the
+         Latinos framework (Run 2: binned in PV_npvsGood, see DZ_EFF). For Run 3, eff_DZ = 1 (100%) is assumed.
+         The DZ decision is taken as fully correlated between triggers: in a joint state in which several triggers
+         fire, the event passes with probability 1 if one of them has no DZ filter, otherwise with the highest eff_DZ.
+         With event_weights: trigger: apply_DZ_filter_eff: false in the workflow config, eff_DZ = 1 for all triggers.
    Each lepton is then in exactly one "state" = the highest-threshold leg it passes, and
        eff_OR = sum over the joint states of all leptons, for which at least one trigger fires,
-                of the product of the state probabilities.
+                of the product of the state probabilities (times the DZ factor of (c)).
 
 5. SF = eff_OR(data) / eff_OR(MC), stored in the coffea Weights container.
 
@@ -134,6 +140,70 @@ RUN2_YEARS = ["2016preVFP", "2016postVFP", "2017", "2018"]
 # pdgId codes used to tag the flavour of a lepton slot (0 = no lepton in this slot).
 FLAV_CODE = {"muon": 13, "electron": 11}
 
+# --------------------------------------------------------------------------------------------------------------------
+# DZ filter efficiencies
+# --------------------------------------------------------------------------------------------------------------------
+# Some multi lepton triggers have a DZ filter (the leptons must come from the same vertex in z) on top of their legs,
+# e.g. Mu17_TrkIsoVVL_Mu8_TrkIsoVVL_DZ_Mass3p8. Its efficiency is not part of the per-leg efficiencies, so it is applied
+# as an extra per-event factor on the trigger: eff(trigger) = eff(legs) x eff_DZ, as in the Latinos framework
+# (mkShapesRDF/processor/modules/TrigMaker.py).
+#
+# DZ_EFF[year][key] = {"data": source, "mc": source}, with source either
+#   - a number: a constant efficiency, or
+#   - the path of a correctionlib json in the Latinos format (copied from mkShapesRDF/processor/data/trigger/Full*v9/,
+#     original file names kept): correction "TriggerEff", one real input "key" binned in the number of good primary
+#     vertices (PV_npvsGood) and a string input "systematic" ("nominal", "error", ...).
+# key, in order of precedence:
+#   - a trigger name (without HLT_): an efficiency for that trigger only,
+#   - the channel: the leg flavours ordered by leg threshold, highest first, in the Latinos naming:
+#     "uu" (DoubleMu), "ee" (DoubleEle), "ue" (MuEle: the muon leg has the higher threshold, e.g. Mu23_Ele12),
+#     "eu" (EleMu: the electron leg has the higher threshold, e.g. Mu12_Ele23), "uuu" (triple muon), ...
+#   - "default": all triggers with a DZ filter.
+# A trigger with a DZ filter but no entry raises an error. With event_weights: trigger: apply_DZ_filter_eff: false in
+# the workflow config, every DZ filter efficiency is 100%, whatever is configured here.
+#
+# Run 3: the DZ filter efficiency is assumed to be 100%.
+# Run 2: the Latinos files, assigned as in mkShapesRDF/processor/data/TrigMaker_cfg.py. Latinos assigns them per run
+# period (1.0 in the periods where the trigger has no DZ filter); here the trigger name decides whether there is a DZ
+# filter, so one set per year is enough.
+#   - 2016preVFP = Latinos Full2016v9HIPM (files *_HIP_*), 2016postVFP = Full2016v9noHIPM (files *_noHIP_*).
+#     There is no 2016preVFP "uu" file: the double muon triggers only have a DZ filter in run H (postVFP).
+#     Mu17_TrkIsoVVL_TkMu8_TrkIsoVVL_DZ has its own file (uu_TkMu8; it is in the Latinos folder, not in their config).
+#   - 2017 "ue": the Latinos files DZeff_2017_(MC_)ue.json are binned in the two lepton pTs and are not used by Latinos
+#     (MuEle has DZ efficiency 1 in their config), so 1.0 is used here as well.
+#   - 2018: no "ee" / "ue" files (Latinos uses 1.0 for DoubleEle and MuEle).
+DZ_EFF_DIR = Path(__file__).resolve().parent.parent / "data" / "trigger_DZ_filter"
+DZ_EFF_CORRECTION = "TriggerEff"
+RUN3_YEARS = ["2022preEE", "2022postEE", "2023preBPix", "2023postBPix", "2024"]
+NO_DZ_EFF = {"data": 1.0, "mc": 1.0}
+
+
+def _latinos_DZ_files(year, channels, period=""):
+    """
+    Latinos DZ efficiency files of one year folder of DZ_EFF_DIR: DZeff_<yyyy>_<period><channel>.json (data) and
+    DZeff_<yyyy>_MC_<period><channel>.json (MC), e.g. DZeff_2016_HIP_ee.json / DZeff_2016_MC_HIP_ee.json.
+    """
+    yyyy = year[:4]
+    return {
+        channel: {
+            "data": str(DZ_EFF_DIR / year / f"DZeff_{yyyy}_{period}{channel}.json"),
+            "mc": str(DZ_EFF_DIR / year / f"DZeff_{yyyy}_MC_{period}{channel}.json"),
+        }
+        for channel in channels
+    }
+
+
+DZ_EFF = {
+    **{year: {"default": NO_DZ_EFF} for year in RUN3_YEARS},
+    "2016preVFP": _latinos_DZ_files("2016preVFP", ["ee", "ue", "eu"], period="HIP_"),
+    "2016postVFP": {
+        **_latinos_DZ_files("2016postVFP", ["ee", "ue", "eu", "uu"], period="noHIP_"),
+        "Mu17_TrkIsoVVL_TkMu8_TrkIsoVVL_DZ": _latinos_DZ_files("2016postVFP", ["uu_TkMu8"], period="noHIP_")["uu_TkMu8"],
+    },
+    "2017": {**_latinos_DZ_files("2017", ["uu", "eu"]), "ue": NO_DZ_EFF},
+    "2018": _latinos_DZ_files("2018", ["uu", "eu"]),
+}
+
 
 class TriggerWeights:
     """
@@ -231,7 +301,7 @@ class TriggerWeights:
         syst:
             "nominal" (variations are not propagated yet)
         trigger_sf_config:
-            event_weights: trigger of the workflow config: {"flags": [...], "on_missing_file": "error" | "skip"}
+            event_weights: trigger of the workflow config: {"flags": [...], "on_missing_file": "error" | "skip", "apply_DZ_filter_eff": true (default) | false}
 
         Returns
         -------
@@ -250,6 +320,12 @@ class TriggerWeights:
         on_missing_file = (trigger_sf_config or {}).get("on_missing_file", "error")
         if on_missing_file not in ["error", "skip"]:
             raise ValueError(f"event_weights: trigger: on_missing_file must be 'error' or 'skip', got '{on_missing_file}'.")
+        # DZ filter efficiencies (DZ_EFF): applied unless event_weights: trigger: apply_DZ_filter_eff: false
+        self.apply_DZ_eff = (trigger_sf_config or {}).get("apply_DZ_filter_eff", True)
+        if not isinstance(self.apply_DZ_eff, bool):
+            raise ValueError(f"event_weights: trigger: apply_DZ_filter_eff must be true or false, got '{self.apply_DZ_eff}'.")
+        print("DZ filter efficiencies: " + ("applied (DZ_EFF in trigger.py)" if self.apply_DZ_eff
+                                             else "not applied (apply_DZ_filter_eff: false): 100% for all triggers with a DZ filter"))
 
         registered = []          # triggers with efficiencies for all their legs
         uncovered_triggers = []  # leg particles of the triggers in the selection that have no SF
@@ -375,6 +451,124 @@ class TriggerWeights:
         if match is None:
             raise ValueError(f"Could not extract a pT threshold from trigger leg '{leg}'.")
         return int(match.group())
+
+    # ================================================================================================================
+    # DZ filter (see DZ_EFF)
+    # ================================================================================================================
+
+    def has_DZ_filter(self, trigger_name):
+        """True if the HLT path has a DZ filter: a '_'-separated piece 'DZ' in its name (..._DZ, ..._DZ_Mass3p8)."""
+        return "DZ" in trigger_name.split("_")
+
+    def get_DZ_channel(self, legs, leg_particles):
+        """
+        Channel of a trigger in the Latinos naming of the DZ files: the leg flavours (muon -> 'u', electron -> 'e')
+        ordered by leg threshold, highest first: Mu17_Mu8 -> 'uu', Mu23_Ele12 -> 'ue' (MuEle), Mu12_Ele23 -> 'eu' (EleMu).
+        """
+        order = sorted(range(len(legs)), key=lambda k: -self.get_leg_threshold(legs[k]))
+        return "".join("u" if leg_particles[k] == "muon" else "e" for k in order)
+
+    def get_DZ_eff_source(self, trigger_name, legs, leg_particles):
+        """
+        Where the DZ filter efficiency of a trigger comes from (DZ_EFF): {"key", "channel", "data", "mc"}, with "data"
+        and "mc" a constant or a file path. None if the trigger has no DZ filter.
+        """
+        if not self.has_DZ_filter(trigger_name):
+            return None
+        channel = self.get_DZ_channel(legs, leg_particles)
+        if not getattr(self, "apply_DZ_eff", True):
+            return {"key": "apply_DZ_filter_eff: false", "channel": channel, **NO_DZ_EFF}
+        table = DZ_EFF.get(self.year)
+        if table is None:
+            raise ValueError(f"{trigger_name}: no DZ filter efficiencies configured for year '{self.year}' (DZ_EFF in trigger.py).")
+        name = trigger_name[4:] if trigger_name.startswith("HLT_") else trigger_name
+        for key in (name, channel, "default"):
+            if key in table:
+                return {"key": key, "channel": channel, "data": table[key]["data"], "mc": table[key]["mc"]}
+        raise ValueError(f"{trigger_name}: no DZ filter efficiency for channel '{channel}' in year {self.year} (DZ_EFF in trigger.py).")
+
+    def get_DZ_correction_name(self, filepath):
+        """Name of the DZ efficiency correction in a file: DZ_EFF_CORRECTION, or the only correction in the file."""
+        names = [c["name"] for c in self.load_json(filepath)["corrections"]]
+        if DZ_EFF_CORRECTION in names:
+            return DZ_EFF_CORRECTION
+        return names[0] if len(names) == 1 else None
+
+    def check_DZ_eff_source(self, dz_source):
+        """Reasons why the DZ efficiencies of 'dz_source' cannot be used (empty list if they can)."""
+        missing = []
+        for eff_type in ["mc", "data"]:
+            src = dz_source[eff_type]
+            if isinstance(src, (int, float)):
+                continue
+            if not Path(src).is_file():
+                missing.append(f"{src}: file not found (DZ filter efficiency)")
+            elif self.get_DZ_correction_name(src) is None:
+                missing.append(f"{src}: no correction {DZ_EFF_CORRECTION} (DZ filter efficiency)")
+        return missing
+
+    def describe_DZ_source(self, dz_source):
+        """Printable description of the DZ efficiency sources, for the printout and the corrections summary."""
+        return {
+            eff_type: (f"constant efficiency {dz_source[eff_type]}" if isinstance(dz_source[eff_type], (int, float)) else dz_source[eff_type])
+            for eff_type in ["mc", "data"]
+        }
+
+    def get_input_range(self, node, input_name):
+        """(low, high) covered by the binning of one input of a correction (-inf, inf if it is not binned)."""
+        lows, highs = [], []
+
+        def add(edges):
+            low, high = (edges["low"], edges["high"]) if isinstance(edges, dict) else (edges[0], edges[-1])
+            lows.append(float(low))
+            highs.append(float(high))
+
+        def walk(n):
+            if not isinstance(n, dict):
+                return
+            nodetype = n.get("nodetype")
+            if nodetype == "binning":
+                if n["input"] == input_name:
+                    add(n["edges"])
+                for child in n["content"]:
+                    walk(child)
+            elif nodetype == "multibinning":
+                for name, edges in zip(n["inputs"], n["edges"]):
+                    if name == input_name:
+                        add(edges)
+                for child in n["content"]:
+                    walk(child)
+            elif nodetype == "category":
+                for item in n["content"]:
+                    walk(item["value"])
+                if n.get("default") is not None:
+                    walk(n["default"])
+
+        walk(node)
+        return (min(lows), max(highs)) if lows else (-np.inf, np.inf)
+
+    def evaluate_DZ_eff(self, dz_source, eff_type, syst):
+        """
+        Per-event DZ filter efficiency in data or MC. A constant is used for all events. A Latinos-format json is
+        evaluated in the number of good primary vertices (PV_npvsGood); values outside its binning are moved into the
+        first / last bin (Latinos also caps nvtx). The string input gets the systematic ("nominal").
+        """
+        n_events = len(self.events)
+        src = dz_source[eff_type]
+        if isinstance(src, (int, float)):
+            return np.full(n_events, float(src))
+        correction_name = self.get_DZ_correction_name(src)
+        corr = self.get_correction_json(src, correction_name)
+        real_inputs = [inp["name"] for inp in corr["inputs"] if inp["type"] != "string"]
+        if len(real_inputs) != 1:
+            raise NotImplementedError(
+                f"{src}: DZ filter efficiencies are only implemented binned in one variable (PV_npvsGood), got inputs {real_inputs}."
+            )
+        low, high = self.get_input_range(corr["data"], real_inputs[0])
+        nvtx = ak.to_numpy(self.events.PV.npvsGood).astype(float)
+        nvtx = np.clip(nvtx, low, np.nextafter(high, low))
+        inputs = [nvtx if inp["type"] != "string" else syst for inp in corr["inputs"]]
+        return np.asarray(self.load_correctionset(src)[correction_name].evaluate(*inputs), dtype=float)
 
     # ================================================================================================================
     # Step 3: where the efficiency of each leg comes from (the only part that depends on the working points)
@@ -528,6 +722,10 @@ class TriggerWeights:
             reason for source in sources for eff_type in ["mc", "data"]
             for reason in [self.check_leg_eff_source(source[eff_type])] if reason
         })
+        # DZ filter: its efficiency is needed as well (a missing file is treated like a missing leg efficiency)
+        dz_source = self.get_DZ_eff_source(trigger_name, legs, leg_particles)
+        if dz_source is not None:
+            missing = sorted(set(missing) | set(self.check_DZ_eff_source(dz_source)))
         if missing:
             message = f"[{trigger_flag}] {trigger_name}: efficiency not found: {'; '.join(missing)}"
             if on_missing_file != "skip":
@@ -547,11 +745,15 @@ class TriggerWeights:
             }
             for legnumber, (leg, source) in enumerate(zip(legs, sources), start=1)
         }
-        self.add_trigger_report(trigger_flag, trigger_name, "loaded", trigger_type=trigger_type, legs=legs, files=files)
+        dz_info = {} if dz_source is None else {
+            "dz_filter": {"channel": dz_source["channel"], "key": dz_source["key"], **self.describe_DZ_source(dz_source)}
+        }
+        self.add_trigger_report(trigger_flag, trigger_name, "loaded", trigger_type=trigger_type, legs=legs, files=files, **dz_info)
         return {
             "flag": trigger_flag,
             "name": trigger_name,
             "type": trigger_type,
+            "dz": dz_source,
             "legs": [{"leg": leg, "particle": particle, "source": source} for leg, particle, source in zip(legs, leg_particles, sources)],
         }
 
@@ -667,7 +869,10 @@ class TriggerWeights:
                 print(f"[{trig['flag']}] {trig['name']} leg{legnumber} ({info['leg']}, {info['particle']}): "
                       f"{mc['path'].split('/')[-1]} {mc['correction']}" + (f" {mc['path_key']}" if mc["path_key"] else "") +
                       f", limits mc {info['limits']['mc']}")
-            triggers.append({"name": trig["name"], "flag": trig["flag"], "legs": leg_infos})
+            if trig.get("dz") is not None:
+                desc = self.describe_DZ_source(trig["dz"])
+                print(f"[{trig['flag']}] {trig['name']} DZ filter ({trig['dz']['channel']}): data {desc['data']}, mc {desc['mc']}")
+            triggers.append({"name": trig["name"], "flag": trig["flag"], "legs": leg_infos, "dz": trig.get("dz")})
         return triggers
 
     def calculate_OR_SF(self, triggers, syst, n_leptons=2, n_debug_events=3, uncovered_triggers=None):
@@ -695,7 +900,7 @@ class TriggerWeights:
         for particle, ladder in ladders.items():
             print(f"{particle} leg ladder: {[leg['leg'] for leg in ladder]}")
 
-        full_eff, per_trigger_eff, leg_effs, n_adjusted = {}, {}, {}, {}
+        full_eff, per_trigger_eff, leg_effs, n_adjusted, dz_effs = {}, {}, {}, {}, {}
         for eff_type in ["data", "mc"]:
             slot_states, leg_effs[eff_type] = [], []
             adjusted_any = np.zeros(n_events, dtype=bool)
@@ -705,9 +910,11 @@ class TriggerWeights:
                 leg_effs[eff_type].append(slot_leg_effs)
                 adjusted_any |= adjusted
             n_adjusted[eff_type] = int(adjusted_any.sum())
-            full_eff[eff_type] = self.get_OR_efficiency(triggers, slot_states)
+            # DZ filter efficiency per event of the triggers with a DZ filter (no DZ factor for the others)
+            dz_effs[eff_type] = {trig["name"]: self.evaluate_DZ_eff(trig["dz"], eff_type, syst) for trig in triggers if trig.get("dz") is not None}
+            full_eff[eff_type] = self.get_OR_efficiency(triggers, slot_states, dz_effs[eff_type])
             # efficiency of each trigger on its own: only for the printout and the sanity checks
-            per_trigger_eff[eff_type] = {trig["name"]: self.get_OR_efficiency([trig], slot_states) for trig in triggers}
+            per_trigger_eff[eff_type] = {trig["name"]: self.get_OR_efficiency([trig], slot_states, dz_effs[eff_type]) for trig in triggers}
 
         # >>> the scale factor <<<
         data_eff, mc_eff = full_eff["data"], full_eff["mc"]
@@ -730,7 +937,7 @@ class TriggerWeights:
 
         print(f"OR SF: {int(has_enough_leptons.sum())} / {n_events} events with >= {min_leptons} lepton(s), "
               f"{int(np.sum(has_enough_leptons & (sf == 0)))} of them with SF = 0 (eff_mc = 0 and no trigger without SF can fire).")
-        self.print_OR_debug(triggers, slots, leg_effs, per_trigger_eff, full_eff, sf, has_enough_leptons, n_debug_events)
+        self.print_OR_debug(triggers, slots, leg_effs, per_trigger_eff, full_eff, sf, has_enough_leptons, n_debug_events, dz_effs)
         self.check_OR_combination(has_enough_leptons, per_trigger_eff, full_eff, n_adjusted)
         return sf
 
@@ -922,29 +1129,35 @@ class TriggerWeights:
             fired |= ok
         return fired
 
-    def get_OR_efficiency(self, triggers, slot_states):
+    def get_OR_efficiency(self, triggers, slot_states, dz_effs=None):
         """
         >>> The trigger efficiency of the event <<<
         P(at least one of 'triggers' fires) = sum over all joint states of the lepton slots, in which some trigger
         fires, of the product of the slot state probabilities (leptons are independent: assumption (b)).
         slot_states: list over slots of (states, probs, available).
+        dz_effs: {trigger name: per-event DZ filter efficiency} of the triggers with a DZ filter (others: no DZ factor).
+        In a joint state, the event passes with probability 1 if a trigger without DZ filter fires, otherwise with the
+        highest DZ efficiency among the firing triggers (DZ decision fully correlated between triggers: assumption (c)).
         """
         eff = np.zeros_like(slot_states[0][1][0])
+        dz_effs = dz_effs or {}
         n_events = len(eff)
         slot_available = [available for _, _, available in slot_states]
         # only states that occur in some event (e.g. no electron states for slots that hold only muons): speeds up the loop
         active = [[c for c in range(len(states)) if np.any(np.asarray(probs[c]) > 0)] for states, probs, _ in slot_states]
         for combo in itertools.product(*active):
             joint_state = [slot_states[k][0][c] for k, c in enumerate(combo)]
-            fired = np.zeros(n_events, dtype=bool)
+            pass_prob = np.zeros(n_events)  # probability that the event passes, given these lepton states
             for trig in triggers:
-                fired |= self.trigger_fires(trig, joint_state, slot_available, n_events)
-            if not fired.any():
+                fired = self.trigger_fires(trig, joint_state, slot_available, n_events)
+                if fired.any():
+                    pass_prob = np.where(fired, np.maximum(pass_prob, dz_effs.get(trig["name"], 1.0)), pass_prob)
+            if not np.any(pass_prob > 0):
                 continue
             p = np.ones_like(eff)
             for k, c in enumerate(combo):
                 p = p * slot_states[k][1][c]
-            eff = eff + np.where(fired, p, 0.0)
+            eff = eff + p * pass_prob
         return eff
 
     def get_events_matching_trigger_flavours(self, slots, triggers_leg_particles):
@@ -988,11 +1201,14 @@ class TriggerWeights:
                 for eff_type, path in files.items():
                     if path:
                         print(f"      {leg:12s} {eff_type:4s}: {path}")
+            if entry.get("dz_filter"):
+                dz = entry["dz_filter"]
+                print(f"    DZ filter ({dz['channel']}): data {dz['data']}, mc {dz['mc']}")
             for path in entry.get("missing_files", []):
                 print(f"      missing: {path}")
         print("=" * 90, flush=True)
 
-    def print_OR_debug(self, triggers, slots, leg_effs, per_trigger_eff, full_eff, sf, has_enough_leptons, n_events=3):
+    def print_OR_debug(self, triggers, slots, leg_effs, per_trigger_eff, full_eff, sf, has_enough_leptons, n_events=3, dz_effs=None):
         """Per-event printout of all ingredients of the trigger SF, for the first n_events events with an SF."""
         flav_name = {FLAV_CODE["muon"]: "muon", FLAV_CODE["electron"]: "electron", 0: "none"}
         idx = np.flatnonzero(has_enough_leptons)[:n_events]
@@ -1010,6 +1226,8 @@ class TriggerWeights:
                 if particle in leg_effs["data"][k]:
                     for (leg_name, thr, eff_d), (_, _, eff_m) in zip(leg_effs["data"][k][particle], leg_effs["mc"][k][particle]):
                         print(f"      leg {leg_name:6s} ({thr:3d} GeV): data = {eff_d[i]:.4f}  mc = {eff_m[i]:.4f}")
+            for name, eff_dz in (dz_effs or {}).get("data", {}).items():
+                print(f"  DZ filter efficiency of {name}: data {eff_dz[i]:.4f} mc {dz_effs['mc'][name][i]:.4f}")
             print("  single-trigger efficiencies:")
             for name in per_trigger_eff["data"]:
                 print(f"      {name:48s} data = {per_trigger_eff['data'][name][i]:.4f}  mc = {per_trigger_eff['mc'][name][i]:.4f}")
