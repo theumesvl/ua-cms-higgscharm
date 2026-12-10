@@ -1174,5 +1174,3 @@ stitching:
     jet_radius: 0.4
     domain: per_era
     defer_selection: true
-
-
