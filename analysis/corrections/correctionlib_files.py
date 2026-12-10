@@ -53,6 +53,20 @@ correction_files = {
         "2023postBPix": f"{Path.cwd()}/analysis/data/muon_hlt/2023postBPix_Muon_HLT_Eff.json",
         "2024": f"{Path.cwd()}/analysis/data/muon_hlt/2024_Muon_HLT_Eff.json",
     },
+    "muon_hlt_HWW_mc_eff": { # for these, just the start of the path is given, as the trigger name is in the file name itself, not in the file
+        "2022preEE": f"{Path.cwd()}/analysis/data/muon_HWW_hlt/2022preEE/MC_eff/",
+        "2022postEE": f"{Path.cwd()}/analysis/data/muon_HWW_hlt/2022postEE/MC_eff/",
+        "2023preBPix": f"{Path.cwd()}/analysis/data/muon_HWW_hlt/2023preBPix/MC_eff/",
+        "2023postBPix": f"{Path.cwd()}/analysis/data/muon_HWW_hlt/2023postBPix/MC_eff/",
+        "2024": f"{Path.cwd()}/analysis/data/muon_HWW_hlt/2024/MC_eff/",
+    },
+    "muon_hlt_HWW_data_eff": { # for these, just the start of the path is given, as the trigger name is in the file name itself, not in the file
+        "2022preEE": f"{Path.cwd()}/analysis/data/muon_HWW_hlt/2022preEE/Data_eff/",
+        "2022postEE": f"{Path.cwd()}/analysis/data/muon_HWW_hlt/2022postEE/Data_eff/",
+        "2023preBPix": f"{Path.cwd()}/analysis/data/muon_HWW_hlt/2023preBPix/Data_eff/",
+        "2023postBPix": f"{Path.cwd()}/analysis/data/muon_HWW_hlt/2023postBPix/Data_eff/",
+        "2024": f"{Path.cwd()}/analysis/data/muon_HWW_hlt/2024/Data_eff/",
+    },
     "muon_ss": {
         "2016preVFP": f"{Path.cwd()}/analysis/data/rochester/RoccoR2016preVFPUL.txt",
         "2016postVFP": f"{Path.cwd()}/analysis/data/rochester/RoccoR2016postVFPUL.txt",
@@ -63,6 +77,10 @@ correction_files = {
         "2023preBPix": "/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-23CSep23-Summer23-NanoAODv12/2025-08-14/muon_scalesmearing.json.gz",
         "2023postBPix": "/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-23DSep23-Summer23BPix-NanoAODv12/2025-08-14/muon_scalesmearing.json.gz",
         "2024": "/cvmfs/cms-griddata.cern.ch/cat/metadata/MUO/Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15/2025-10-17/muon_scalesmearing.json.gz",
+    },
+    "muon_HWW": {
+        era: f"{Path.cwd()}/analysis/data/muon_HWW/{era}_muonSF_latinos_HWW.json"
+        for era in ("2022preEE", "2022postEE", "2023preBPix", "2023postBPix", "2024")
     },
     "electron_id": {
         "2016preVFP": "/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run2-2016preVFP-UL-NanoAODv9/2024-07-02/electron.json.gz",
@@ -108,12 +126,30 @@ correction_files = {
         "2017": f"{Path.cwd()}/analysis/data/electron_hlt/EGamma_HLT_DataEff_2017.json.gz",
         "2018": f"{Path.cwd()}/analysis/data/electron_hlt/EGamma_HLT_DataEff_2018.json.gz",
     },
+    "electron_hlt_HWW_mc_eff": { # for these, just the start of the path is given, as the trigger name is in the file name itself, not in the file
+        "2022preEE": f"{Path.cwd()}/analysis/data/electron_HWW_hlt/2022preEE/MC_eff/",
+        "2022postEE": f"{Path.cwd()}/analysis/data/electron_HWW_hlt/2022postEE/MC_eff/",
+        "2023preBPix": f"{Path.cwd()}/analysis/data/electron_HWW_hlt/2023preBPix/MC_eff/",
+        "2023postBPix": f"{Path.cwd()}/analysis/data/electron_HWW_hlt/2023postBPix/MC_eff/",
+        "2024": f"{Path.cwd()}/analysis/data/electron_HWW_hlt/2024/MC_eff/",
+    },
+    "electron_hlt_HWW_data_eff": { # for these, just the start of the path is given, as the trigger name is in the file name itself, not in the file
+        "2022preEE": f"{Path.cwd()}/analysis/data/electron_HWW_hlt/2022preEE/Data_eff/",
+        "2022postEE": f"{Path.cwd()}/analysis/data/electron_HWW_hlt/2022postEE/Data_eff/",
+        "2023preBPix": f"{Path.cwd()}/analysis/data/electron_HWW_hlt/2023preBPix/Data_eff/",
+        "2023postBPix": f"{Path.cwd()}/analysis/data/electron_HWW_hlt/2023postBPix/Data_eff/",
+        "2024": f"{Path.cwd()}/analysis/data/electron_HWW_hlt/2024/Data_eff/",
+    },
     "electron_ss": {
         "2022preEE": "/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-22CDSep23-Summer22-NanoAODv12/2025-12-15/electronSS_EtDependent.json.gz",
         "2022postEE": "/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-22EFGSep23-Summer22EE-NanoAODv12/2025-12-15/electronSS_EtDependent.json.gz",
         "2023preBPix": "/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-23CSep23-Summer23-NanoAODv12/2025-12-15/electronSS_EtDependent.json.gz",
         "2023postBPix": "/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-23DSep23-Summer23BPix-NanoAODv12/2025-12-15/electronSS_EtDependent.json.gz",
         "2024": "/cvmfs/cms-griddata.cern.ch/cat/metadata/EGM/Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15/2025-12-15/electronSS_EtDependent.json.gz",
+    },
+    "electron_HWW": {
+        era: f"{Path.cwd()}/analysis/data/electron_HWW/{era}_electron.json"
+        for era in ("2022preEE", "2022postEE", "2023preBPix", "2023postBPix", "2024")
     },
     "jetvetomaps": {
         "2016preVFP": "/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/Run2-2016preVFP-UL-NanoAODv9/2025-04-11/jetvetomaps.json.gz",
@@ -151,11 +187,5 @@ correction_files = {
 # tvl/MVA branch (files copied verbatim with `git show tvl/MVA:<path>`). muon: NUM_TightID_HWW_DEN_TrackerMuons,
 # NUM_TightPFIso_DEN_TightID_HWW, NUM_TightID_HWW_TightIso_tthMVA_DEN_TightPFIso; electron: Electron-ID-SF with
 # cut_MediumID_tthMVA_Run3 / cut_MediumID_tthMVA_HWW. Provenance/binning still to be confirmed with Thomas.
-correction_files["muon_HWW"] = {
-    era: f"{Path.cwd()}/analysis/data/muon_HWW/{era}_muonSF_latinos_HWW.json"
-    for era in ("2022preEE", "2022postEE", "2023preBPix", "2023postBPix")
-}
-correction_files["electron_HWW"] = {
-    era: f"{Path.cwd()}/analysis/data/electron_HWW/{era}_electron.json"
-    for era in ("2022preEE", "2022postEE", "2023preBPix", "2023postBPix")
-}
+
+
