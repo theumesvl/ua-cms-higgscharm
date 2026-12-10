@@ -28,7 +28,7 @@ datasets:
   - hc_3fs
   - hb_central
 negrw:
-  model: /afs/cern.ch/user/c/cgupta/negrw_model/negrw_models_v2_20261112.joblib
+  model: /afs/cern.ch/user/t/tvanlaer/higgscharm/analysis/data/negrw/negrw_models_v2_20261112.joblib
   datasets:
   - DYto2L_2Jets_10to50
   - DYto2L_2Jets_50
@@ -57,37 +57,37 @@ object_selection:
   ll_pair:
     field: select_hww_ll_pair
     cuts:
-      - objects["ll_pair"].l1.pt > 20
-      - objects["ll_pair"].l2.pt > 10
-      - (objects["ll_pair"].l1 + objects["ll_pair"].l2).pt > 30
-      - (objects["ll_pair"].l1.charge + objects["ll_pair"].l2.charge) == 0
-      - (objects["ll_pair"].l1 + objects["ll_pair"].l2).mass > 12
+    - objects["ll_pair"].l1.pt > 20
+    - objects["ll_pair"].l2.pt > 10
+    - (objects["ll_pair"].l1 + objects["ll_pair"].l2).pt > 30
+    - (objects["ll_pair"].l1.charge + objects["ll_pair"].l2.charge) == 0
+    - (objects["ll_pair"].l1 + objects["ll_pair"].l2).mass > 12
   jets:
     field: events.Jet
     cuts:
-      - events.Jet.pt > 20
-      - np.abs(events.Jet.eta) < 2.4
-      - working_points.jet_id(events, year, 'tightlepveto')
-      - delta_r_higher(events.Jet, objects['leptons'], 0.4)
+    - events.Jet.pt > 30
+    - np.abs(events.Jet.eta) < 2.4
+    - working_points.jet_id(events, year, 'tightlepveto')
+    - delta_r_higher(events.Jet, objects['leptons'], 0.4)
   eventJets:
     field: events.Jet
   cjets:
     field: events.Jet
     cuts:
-      - events.Jet.pt > 20
-      - np.abs(events.Jet.eta) < 2.4
-      - working_points.jet_id(events, year, 'tightlepveto')
-      - working_points.jet_ctagging(events, 'medium', year)
-      - delta_r_higher(events.Jet, objects['leptons'], 0.4)
+    - events.Jet.pt > 20
+    - np.abs(events.Jet.eta) < 2.4
+    - working_points.jet_id(events, year, 'tightlepveto')
+    - working_points.jet_ctagging(events, 'medium', year)
+    - delta_r_higher(events.Jet, objects['leptons'], 0.4)
   candidate_cjet:
     field: select_candidate_cjet
   met:
-    field: events.PuppiMET
+    field: events.MET
   mTll:
     field: select_hww_mTll
   mTl1:
     field: select_hww_mTl1
-  mTl2: 
+  mTl2:
     field: select_hww_mTl2
   leading_jets:
     field: select_leading_jets
@@ -100,11 +100,11 @@ object_selection:
 event_selection:
   hlt_paths:
     MuonEG:
-      - MuEle_HWW
+    - MuEle
     Muon:
-      - SingleMu
-    Electron:
-      - SingleEle
+    - SingleMu
+    EGamma:
+    - SingleEle
   selections:
     trigger: get_trigger_mask(events, hlt_paths, dataset, year)
     atleast_one_goodvertex: events.PV.npvsGood > 0
@@ -117,28 +117,34 @@ event_selection:
     one_muon: ak.num(objects['muons']) == 1
     two_electrons: ak.num(objects['electrons']) == 2
     two_muons: ak.num(objects['muons']) == 2
-    one_muon_one_electron: ak.all(((abs(objects['ll_pair'].l1.pdgId) == 11) & (abs(objects['ll_pair'].l2.pdgId) == 13)) | ((abs(objects['ll_pair'].l1.pdgId) == 13) & (abs(objects['ll_pair'].l2.pdgId) == 11)), axis=1)
+    one_muon_one_electron: ak.all(((abs(objects['ll_pair'].l1.pdgId) == 11) & (abs(objects['ll_pair'].l2.pdgId)
+      == 13)) | ((abs(objects['ll_pair'].l1.pdgId) == 13) & (abs(objects['ll_pair'].l2.pdgId)
+      == 11)), axis=1)
     one_ll_pair: ak.num(objects['ll_pair']) == 1
     atleast_one_cjet: ak.num(objects['cjets']) > 0
     atleast_two_cjets: ak.num(objects['cjets']) > 1
     zero_jets: ak.num(objects['jets']) == 0
     zero_eventJets: ak.num(objects['eventJets']) == 0
     atleast_one_jet: ak.num(objects['jets']) > 0
-    transverse_mass_signal: ak.all((objects["mTl2"] > 30) & (objects["mTll"] > 60), axis=1)
-    transverse_mass_top_CR: ak.all((objects["mTl2"] > 30) & (objects["mTll"] <= 60), axis=1)
-    dilepton_mass_signal: ak.all((objects["ll_pair"].l1 + objects["ll_pair"].l2).mass <= 72, axis=1)
-    dilepton_mass_top_CR: ak.all((objects["ll_pair"].l1 + objects["ll_pair"].l2).mass > 72, axis=1)
+    transverse_mass_signal: ak.all((objects["mTl2"] > 30) & (objects["mTll"] > 60),
+      axis=1)
+    transverse_mass_top_CR: ak.all((objects["mTl2"] > 30) & (objects["mTll"] <= 60),
+      axis=1)
+    dilepton_mass_signal: ak.all((objects["ll_pair"].l1 + objects["ll_pair"].l2).mass
+      <= 72, axis=1)
+    dilepton_mass_top_CR: ak.all((objects["ll_pair"].l1 + objects["ll_pair"].l2).mass
+      > 72, axis=1)
   categories:
     base:
-      - atleast_one_goodvertex
-      - lumimask
-      - met_filters
-      - trigger
-      - met_45
-      - one_ll_pair
-      - one_muon_one_electron
-      - one_muon
-      - one_electron
+    - atleast_one_goodvertex
+    - lumimask
+    - met_filters
+    - trigger
+    - met_45
+    - one_ll_pair
+    - one_muon_one_electron
+    - one_muon
+    - one_electron
 corrections:
   object:
   - tthMVA
@@ -165,20 +171,13 @@ corrections:
     toppTWeight: true
     higgsHFWeight: true
     muon:
-      - id: tight_HWW
-      - iso: tight_HWW
-      - promptMVA: tight_HWW
+    - id: tight_HWW
+    - iso: tight_HWW
+    - promptMVA: tight_HWW
     electron:
-      - id: Medium
-      - promptMVA: ttHMVA_Run3
-      - reco: true
-    # trigger SFs: only for the trigger flags listed here (names as in analysis/selections/trigger_flags.yaml;
-    # they must also be in event_selection: hlt_paths). No 'trigger' entry or no flags listed: no trigger SFs.
-    # on_missing_file: error (default) or skip (a trigger without efficiency files then gets no SF:
-    # events that can only fire such triggers get SF = 1). The overview is written to <dataset>_corrections.txt
-    # apply_DZ_filter_eff: true (default) or false. Multiplies the efficiency of triggers with a DZ filter (e.g. ..._DZ_Mass3p8)
-    # by the DZ filter efficiency (data and MC, see DZ_EFF in analysis/corrections/trigger.py: Run 2 files in
-    # analysis/data/trigger_DZ_filter, 100% for Run 3). false: 100% for all DZ filters, whatever files exist.
+    - id: Medium
+    - promptMVA: ttHMVA_Run3
+    - reco: true
     trigger:
       - flags:
           - SingleMu
@@ -1063,16 +1062,6 @@ combine:
     CR_st: st
     CR_diboson: diboson
     CR_vjets: vjets
-  channel_splits:
-    SR_hplusc:
-      variable: cjet_multiplicity
-      bins:
-        SR_hplusc_1cj:
-        - 1
-        - 2
-        SR_hplusc_2cj:
-        - 2
-        - null
   process_map:
     hplusc:
     - H+c
