@@ -115,7 +115,8 @@ def fill_histograms(
 ):
     if shift is None:
         variations = ["nominal"]
-        if is_mc:
+        # data has weight variations only in the fake-rate categories (CMS_fake_*)
+        if is_mc or len(weights_container.variations) > 0:
             variations += [*weights_container.variations]
         for variation in variations:
             if variation == "nominal":

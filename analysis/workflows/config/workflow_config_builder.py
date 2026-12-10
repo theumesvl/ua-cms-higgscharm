@@ -22,6 +22,7 @@ class WorkflowConfigBuilder:
             inference=self.config.get("inference"),
             combine=self.config.get("combine"),
             negrw=self.config.get("negrw"),
+            fake_rates=self.config.get("fake_rates"),
         )
 
     def parse_object_selection(self):

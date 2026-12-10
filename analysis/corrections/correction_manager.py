@@ -25,6 +25,7 @@ from analysis.corrections.toppt import add_toppt_weight
 from analysis.corrections.higgs_hf import add_higgs_hf_weight
 from analysis.corrections.electron_ss import apply_electron_ss_corrections
 from analysis.leptonmva import add_tthmva_scores, TTHMVA_YEARS
+from analysis.corrections.fake_rate import add_fake_rate_weights
 
 
 def object_corrector_manager(events, year, corrections_config):
@@ -344,4 +345,11 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, category, shift):
                 ctag2d_corrector.add_weights()
     else:
         weights_container.add("weight", np.ones(len(pruned_ev)))
+    # 2026-12-09: fake-lepton weights (Latinos matrix method, analysis/corrections/fake_rate.py).
+    # Only data events in the categories listed under fake_rates: categories get them; these
+    # weighted data events ARE the Fake background.
+    fake_config = getattr(workflow_config, "fake_rates", None)
+    if fake_config and fake_config.get("enabled", True) and not hasattr(pruned_ev, "genWeight"):
+        if category in fake_config.get("categories", []):
+            add_fake_rate_weights(pruned_ev, year, fake_config, weights_container)
     return weights_container

@@ -32,6 +32,19 @@ class WorkingPoints:
             "Tight": events.Electron.cutBased >= 4,
         }
 
+        # 2026-12-09 (fake rates): Latinos FakeObjWP:HLTsafe = the LOOSE ("fakeable") electron of the HWW
+        # analysis (mkShapesRDF LeptonSel_cfg.py, same for 2022-2024). Medium cut-based ID, conversion veto,
+        # impact parameter, and in the endcap sieie < 0.03 and |1/E - 1/p| < 0.014.
+        ele = events.Electron
+        barrel = np.abs(ele.eta) <= 1.479
+        wps["fakeable_HWW"] = (
+            (ele.cutBased >= 3)
+            & (ele.convVeto == True)
+            & ((barrel & (np.abs(ele.dxy) < 0.05) & (np.abs(ele.dz) < 0.1))
+               | (~barrel & (np.abs(ele.dxy) < 0.1) & (np.abs(ele.dz) < 0.2)
+                  & (ele.sieie < 0.03) & (np.abs(ele.eInvMinusPInv) < 0.014)))
+        )
+
         # add electron BDT ID wp
         if hasattr(events.Electron, "mvaHZZIso"):
             bdt_id = (
@@ -134,6 +147,11 @@ class WorkingPoints:
         }
         # 2026-11-05 (tvl/MVA port): same cut as tight; separate key because it selects the HWW iso SF
         wps["tight_HWW"] = wps["tight"]
+        # 2026-12-09 (fake rates): Latinos isolation of the HWW leptons.
+        #   fakeable_HWW: loose (fakeable) muon, pfRelIso04_all < 0.4 (FakeObjWP:HLTsafe)
+        #   pfIsoTight:   Muon_pfIsoId >= 4 (TightObjWP), the NanoAOD flag Latinos cuts on, not the float
+        wps["fakeable_HWW"] = events.Muon.pfRelIso04_all < 0.4
+        wps["pfIsoTight"] = events.Muon.pfIsoId >= 4
         if wp not in wps:
             raise ValueError(
                 f"Invalid value {wp} for muon ISO working point. Please specify {list(wps.keys())}"
@@ -284,3 +302,19 @@ class WorkingPoints:
 
     def jet_ctagging(self, events, wp, year):
         return get_ctag_mask(events.Jet, year, wp)
+
+    # -----------------------------------------------------------------
+    # Prompt matching (2026-12-09, fake rates)
+    # -----------------------------------------------------------------
+    def lepton_is_prompt(self, events, collection):
+        """True for MC leptons from a W/Z/H decay, directly or via a tau (NanoAOD genPartFlav 1 or 15).
+
+        Always True in data. MC events need both leptons prompt so that non-prompt MC events are not
+        counted twice (they are in the Fake background, estimated from data).
+        Latinos matches to a status-1 prompt or tau-decay gen e/mu within dR < 0.3 instead
+        (GenLeptonMatchProducer.py); genPartFlav is the standard NanoAOD equivalent.
+        """
+        leptons = events[collection]
+        if not hasattr(events, "genWeight"):
+            return ak.ones_like(leptons.pt, dtype=bool)
+        return (leptons.genPartFlav == 1) | (leptons.genPartFlav == 15)

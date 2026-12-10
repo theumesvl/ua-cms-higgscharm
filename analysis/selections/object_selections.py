@@ -511,6 +511,12 @@ class ObjectSelector:
                 "mass": leptons.mass,
                 "charge": leptons.charge,
                 "pdgId": leptons.pdgId,
+                # 2026-12-09 (fake rates): per-lepton flags from add_cut/add_field in the workflow
+                **{
+                    flag: leptons[flag]
+                    for flag in ("is_tight", "is_prompt")
+                    if flag in self.objects["muons"].fields and flag in self.objects["electrons"].fields
+                },
             },
             with_name="PtEtaPhiMCandidate",
             behavior=candidate.behavior,

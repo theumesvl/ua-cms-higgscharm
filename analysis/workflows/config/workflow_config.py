@@ -22,6 +22,7 @@ class WorkflowConfig:
         inference=None,
         combine=None,
         negrw=None,
+        fake_rates=None,
     ):
         self.object_selection = object_selection
         self.event_selection = event_selection
@@ -32,6 +33,7 @@ class WorkflowConfig:
         self.inference = inference
         self.combine = combine
         self.negrw = negrw
+        self.fake_rates = fake_rates
 
     def to_dict(self):
         """Convert WorkflowConfig to a dictionary."""
@@ -42,7 +44,7 @@ class WorkflowConfig:
             "histogram_config": self.histogram_config.to_dict(),
             "datasets": self.datasets,
         }
-        for k in ("mva", "inference", "combine", "negrw"):
+        for k in ("mva", "inference", "combine", "negrw", "fake_rates"):
             if getattr(self, k) is not None:
                 d[k] = getattr(self, k)
         return d

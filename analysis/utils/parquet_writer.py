@@ -262,7 +262,8 @@ def dump_parquet(
 
     if shift is None:
         # nominal: full weight set (nominal + per-syst Up/Down columns)
-        if is_mc:
+        # data: only with weight variations, i.e. in the fake-rate categories (CMS_fake_*)
+        if is_mc or len(weights_container.variations) > 0:
             variations = ["nominal", *weights_container.variations]
             for variation in variations:
                 if variation == "nominal":
