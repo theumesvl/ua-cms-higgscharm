@@ -28,7 +28,7 @@ datasets:
   - hc_3fs
   - hb_central
 negrw:
-  model: /afs/cern.ch/user/t/tvanlaer/higgscharm/analysis/data/negrw/negrw_models_v2_20261112.joblib
+  model: analysis/data/negrw/negrw_models_v2_20261112.joblib
   datasets:
   - DYto2L_2Jets_10to50
   - DYto2L_2Jets_50
