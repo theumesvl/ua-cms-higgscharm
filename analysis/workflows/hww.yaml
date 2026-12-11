@@ -65,7 +65,7 @@ object_selection:
   jets:
     field: events.Jet
     cuts:
-    - events.Jet.pt > 30
+    - events.Jet.pt > 20
     - np.abs(events.Jet.eta) < 2.4
     - working_points.jet_id(events, year, 'tightlepveto')
     - delta_r_higher(events.Jet, objects['leptons'], 0.4)
