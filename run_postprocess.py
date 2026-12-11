@@ -30,7 +30,6 @@ from analysis.workflows.config import WorkflowConfigBuilder
 
 OUTPUT_DIR = Path.cwd() / "outputs"
 
-
 def parse_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -92,6 +91,17 @@ def parse_arguments():
         help="Binary axis (e.g., 'is_passing_lepton')",
     )
     parser.add_argument(
+        "--eos",
+        action="store_true",
+        help="Use outputs stored on eos. Useful when running the postprocessing from lxplus",
+    )
+    parser.add_argument(
+        "--output_path", 
+        type=str,
+        default=None, 
+        help="Make certain additions to the output path. For now, the only implementation is that 'train' adds '__train' to the output_dir, such that runs with mode train can be plotted in run mode or without specifying any mode"
+    )
+    parser.add_argument(
         "--nocutflow", action="store_true", help="Enable postprocessing"
     )
     parser.add_argument(
@@ -129,11 +139,14 @@ def parse_arguments():
     parser.add_argument("--fileset_json", default=None, help="frozen fileset JSON for the coverage check")
     parser.add_argument("--remerge", action="store_true",
                         help="replace an existing merged output (rebuilt from the job outputs)")
+    parser.add_argument("--ignore_missing", action="store_true",
+                        help="proceed with whatever job outputs exist (unfinished/failed jobs are "
+                             "skipped with a warning). Partial results: NOT for final merges")
 
     return parser.parse_args()
 
 
-def check_output_dir(workflow: str, year: str) -> Path:
+def check_output_dir(workflow: str, year: str, output_path) -> Path:
     """
     Verify that the output directory exists for the given workflow and year.
     - For years 2022 and 2023, both pre/post sub-year directories must exist
@@ -141,8 +154,11 @@ def check_output_dir(workflow: str, year: str) -> Path:
     - Returns the valid Path if successful.
     - Raises FileNotFoundError if required directories are missing.
     """
-
-    output_dir = OUTPUT_DIR / workflow / year
+    if args.output_path == "train":
+        workflow_dir = workflow + "__train"
+    else:
+        workflow_dir = workflow
+    output_dir = OUTPUT_DIR / workflow_dir / year
 
     if output_dir.exists():
         return output_dir
@@ -154,7 +170,7 @@ def check_output_dir(workflow: str, year: str) -> Path:
     }
 
     if year in aux_map:
-        pre_year, post_year = [OUTPUT_DIR / workflow / y for y in aux_map[year]]
+        pre_year, post_year = [OUTPUT_DIR / workflow_dir / y for y in aux_map[year]]
 
         # Collect missing subdirectories
         missing = [str(p) for p in (pre_year, post_year) if not p.exists()]
@@ -209,16 +225,25 @@ def plot_variable(variable: str, group_by, histogram_config) -> bool:
 if __name__ == "__main__":
     args = parse_arguments()
 
+    if args.eos:
+        parts = OUTPUT_DIR.parts
+        i = parts.index("user")
+        OUTPUT_DIR = Path("/eos", *parts[i:i + 3], "higgscharm", "outputs")
+
     if args.mode is not None:
         logging.basicConfig(level=logging.INFO, format="%(message)s")
         from analysis.postprocess.modes import merge_train, merge_run
         if args.mode == "train":
+            if args.ignore_missing:
+                raise SystemExit("--ignore_missing is not supported with --mode train "
+                                 "(SlimInputs proves coverage against every job marker)")
             dest, summary = merge_train(args.workflow, args.year, args.jobs_dir, args.folds,
                                         args.exclusions, args.fileset_json, args.remerge, args.output_root)
             print(f"{dest}: {summary['markers']} jobs, {len(summary['rows'])} merged trees")
         else:
             print(merge_run(args.workflow, args.year, args.arm, args.jobs_dir, args.remerge,
-                            args.exclusions, args.fileset_json, args.output_root))
+                            args.exclusions, args.fileset_json, args.output_root,
+                            ignore_missing=args.ignore_missing))
         raise SystemExit(0)
 
     try:
@@ -226,7 +251,7 @@ if __name__ == "__main__":
     except json.JSONDecodeError:
         group_by = args.group_by
 
-    output_dir = check_output_dir(args.workflow, args.year)
+    output_dir = check_output_dir(args.workflow, args.year, args.output_path)
     clear_output_directory(output_dir, "txt")
     setup_logger(output_dir)
 
@@ -261,11 +286,13 @@ if __name__ == "__main__":
         if args.output_format == "parquet":
             if not args.skipmerging:
                 merge_parquets_by_sample(
-                    output_dir, args.year, categories, max_workers=args.nworkers
+                    output_dir, args.year, categories, max_workers=args.nworkers,
+                    ignore_missing=args.ignore_missing,
                 )
                 # object-shift parquets (object_shifts: true) -> <shift>/<sample>.parquet
                 merge_shifted_parquets_by_sample(
-                    output_dir, args.year, categories, max_workers=args.nworkers
+                    output_dir, args.year, categories, max_workers=args.nworkers,
+                    ignore_missing=args.ignore_missing,
                 )
 
         for sample in grouped_outputs:
@@ -279,6 +306,7 @@ if __name__ == "__main__":
                 args.nocutflow,
                 args.output_format,
                 args.skipmerging,
+                ignore_missing=args.ignore_missing,
             )
             gc.collect()
 
