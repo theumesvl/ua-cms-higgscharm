@@ -53,8 +53,9 @@ class BaseProcessor(processor.ProcessorABC):
         from analysis.features.hww import signature, selection_signature
         self._models = validate(self.workflow_config, mode, folds, model_manifest, allow_diagnostic_model,
                                 year=year, arm=arm, workflow=workflow)
-        self._feature_hash = signature(self.workflow_config)
-        self._selection_hash = selection_signature(self.workflow_config)
+        # plot mode has no MVA: its workflows need no mva/features block
+        self._feature_hash = signature(self.workflow_config) if mode != "plot" else None
+        self._selection_hash = selection_signature(self.workflow_config) if mode != "plot" else None
         self.histogram_config = self.workflow_config.histogram_config
         # Route B H+c 3FS/4FS stitching (2026-11-12, from proposal HTOWW-ROUTEB-SOL-20261105). None unless the
         # workflow YAML has a `stitching: hplusc_routeb:` block, so every other workflow (Run A) is untouched.
@@ -70,7 +71,8 @@ class BaseProcessor(processor.ProcessorABC):
         # Alternative samples (combine.alternative_samples, e.g. tt hDamp) replace a nominal
         # sample in one nuisance's templates only: nominal tree, no object shifts or weight variations.
         from scripts.combine.alternative_templates import alternative_sample_names
-        self._alternatives = alternative_sample_names(self.workflow_config.combine)
+        self._alternatives = (alternative_sample_names(self.workflow_config.combine)
+                              if self.workflow_config.combine else set())
         # lazily-loaded neg-weight reweighting ensemble (see _score_negrw)
         self._negrw_bundle = None
         # sha256 of the negrw model bytes RUN actually scored with (_negrw_model_identity)
@@ -96,8 +98,10 @@ class BaseProcessor(processor.ProcessorABC):
                         events["gen_routeb_cjet_multiplicity"] = n_cjets
                         events["routeb_keep"] = stitch_keep
                         stitch_keep = None
-                    elif self.arm == "A":
-                        # A: all central 4FS, no 3FS (same rows as slim_ab.arm_mask)
+                    elif self.arm == "A" or self.mode == "plot":
+                        # A: all central 4FS, no 3FS (same rows as slim_ab.arm_mask).
+                        # plot mode always uses A: unweighted, normalised to the full
+                        # generated 4FS sumw (3FS chunks then select nothing).
                         stitch_keep = np.full(len(events), scheme == "4FS", dtype=bool)
                     # B: keep the Route B complementary GEN split (stitch_keep as computed)
         if stitch_keep is not None:
@@ -129,6 +133,10 @@ class BaseProcessor(processor.ProcessorABC):
             # accumulated twice becomes concatenated (invalid) JSON and routeb_io.sums_from_sink_entry raises
             # instead of silently doubling F_s / K_s.
             stats["routeb_stitch"] = {stitch_payload["partition_key"]: json.dumps(stitch_payload, sort_keys=True)}
+        if self.mode == "plot":
+            # normalisation for run_postprocess (lumi*xsec/sumw): the FULL chunk sumw,
+            # never the stitch-masked events of process_shift
+            output.setdefault("metadata", {})["sumw"] = stats["sumw"]
         entry = output.setdefault("samples", {}).setdefault(sample, {})
         entry.update(stats)
         entry.setdefault("selected_events", 0)
@@ -228,7 +236,10 @@ class BaseProcessor(processor.ProcessorABC):
         for selection, mask in event_selection["selections"].items():
             selection_manager.add(selection, eval(mask))
 
-        add_cutflow(events, output, selection_manager, self.workflow_config)
+        if shift is None:
+            # nominal pass only: process() accumulates the outputs of every object
+            # shift, so a per-shift cutflow was summed (N_shifts+1) times for MC
+            add_cutflow(events, output, selection_manager, self.workflow_config)
         # --------------------------------------------------------------
         # Histogram filling / array dumping
         # --------------------------------------------------------------
@@ -285,6 +296,19 @@ class BaseProcessor(processor.ProcessorABC):
         return output
 
     def _mode_sink(self, output, events, weights, variables, category, shift):
+        if self.mode == "plot":
+            # every configured variable; nominal + weight variations on the nominal
+            # pass, the nominal weight under variation=<shift> on object-shift passes
+            from analysis.histograms.hist_filler import fill_histograms
+            from analysis.filesets.utils import get_dataset_config
+            from analysis.sinks.hww import dataset_info
+            sample, _ = dataset_info(events.metadata["dataset"], get_dataset_config(self.year))
+            if shift is None:
+                output.setdefault("samples", {}).setdefault(sample, {})["selected_events"] = len(events)
+            histograms = output.setdefault("histograms", deepcopy(self.histograms))
+            fill_histograms(histograms, self.histogram_config, variables, category, True,
+                            self.is_mc and sample not in self._alternatives, weights, shift)
+            return
         from analysis.features.hww import compute, matrix, event_folds
         from analysis.sinks.hww import dataset_info, labels, make_templates, channel_layout, split_variables
         from analysis.filesets.utils import get_dataset_config

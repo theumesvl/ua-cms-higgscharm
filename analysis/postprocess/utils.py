@@ -95,21 +95,26 @@ def format_cutflow_with_efficiency(events_df, eff_df):
 
 
 def get_variations_keys(processed_histograms):
-    variations = {}
+    """Union of the systematic variations over ALL MC processes and histograms
+    (samples can differ, e.g. lhe_alphaS only exists for samples with LHE weights)."""
+    variations = set()
     for process, histogram_dict in processed_histograms.items():
         if process == "Data":
             continue
         for feature in histogram_dict:
-            helper_histogram = histogram_dict[feature]
-            variations = [
-                var for var in helper_histogram.axes["variation"] if var != "nominal"
-            ]
-            break
-        break
-    variations = list(
-        set([var.replace("Up", "").replace("Down", "") for var in variations])
+            variations.update(
+                var
+                for var in histogram_dict[feature].axes["variation"]
+                if var != "nominal"
+            )
+    return sorted(
+        set(
+            var[: -len("Up")] if var.endswith("Up")
+            else var[: -len("Down")] if var.endswith("Down")
+            else var
+            for var in variations
+        )
     )
-    return variations
 
 
 def find_kin_and_axis(processed_histograms, name="multiplicity"):
@@ -243,7 +248,8 @@ def read_parquet_sumw(output_dir, sample, category):
     return total
 
 
-def get_lumi_weight(year, sample, output_dir, categories):
+def get_lumi_weight(year, sample, output_dir, categories, ignore_missing=False,
+                    metadata_sumw=None):
     lumi_file = Path.cwd() / "analysis" / "postprocess" / "luminosity.yaml"
     with open(lumi_file, "r") as f:
         luminosities = yaml.safe_load(f)
@@ -255,7 +261,14 @@ def get_lumi_weight(year, sample, output_dir, categories):
     if dataset_config[sample]["era"] in ["mc", "signal"]:
         # sumw from the parquet metadata (primary category), not the .coffea
         sumw = read_parquet_sumw(output_dir, sample, list(categories)[0])
-        if not sumw:
+        if not sumw and metadata_sumw:
+            # TRAIN slim shards carry no sumw (no sumw_records, no schema sumw):
+            # fall back to the sumw accumulated from the per-job .coffea outputs
+            logging.info(f"{sample}: no parquet sumw, using .coffea metadata sumw")
+            sumw = float(metadata_sumw)
+        if sumw:
+            weight = (luminosities[year] * xsec) / sumw
+        else:
             # No shards at all => the selection legitimately kept zero events for
             # this sample (jobs finished, .coffea markers present, nothing written).
             # It contributes nothing, so a zero weight is correct - do not crash.
@@ -271,17 +284,23 @@ def get_lumi_weight(year, sample, output_dir, categories):
                 )
                 sumw = 0.0
                 weight = 0.0
+            elif ignore_missing:
+                # shards but no sumw yet: typically jobs still running
+                logging.warning(
+                    f"{sample}: zero/missing parquet sumw (--ignore_missing); "
+                    f"using weight 0"
+                )
+                sumw = 0.0
+                weight = 0.0
             else:
                 raise ValueError(
                     f"zero/missing parquet sumw for MC sample {sample!r} in "
                     f"{output_dir}; cannot normalise"
                 )
-        else:
-            weight = (luminosities[year] * xsec) / sumw
 
     logging.info(f"luminosity [1/pb]: {luminosities[year]}")
     logging.info(f"xsec [pb]: {xsec}")
-    logging.info(f"sumw (parquet): {sumw}")
+    logging.info(f"sumw: {sumw}")
     logging.info(f"weight: {weight}")
 
     return weight
@@ -366,7 +385,7 @@ def _default_merge_workers(max_workers=None):
     return min(16, (os.cpu_count() or 4))
 
 
-def merge_parquets_by_sample(output_dir, year, categories, max_workers=None):
+def merge_parquets_by_sample(output_dir, year, categories, max_workers=None, ignore_missing=False):
     """Merge parquet files from subfolders into a single output path per sample and category.
 
     Each (sample, category, partition) merge writes an independent output file, so
@@ -399,10 +418,20 @@ def merge_parquets_by_sample(output_dir, year, categories, max_workers=None):
             for inpath, outpath, sample_name in jobs
         }
         for fut in as_completed(futures):
-            fut.result()  # surface any exception
+            try:
+                fut.result()  # surface any exception
+            except Exception as e:
+                if not ignore_missing:
+                    raise
+                # e.g. a shard still being written by a running job
+                logging.warning(
+                    f"Skipping partition {futures[fut]} (--ignore_missing): {e!r}"
+                )
 
 
-def merge_shifted_parquets_by_sample(output_dir, year, categories, max_workers=None):
+def merge_shifted_parquets_by_sample(
+    output_dir, year, categories, max_workers=None, ignore_missing=False
+):
     """Merge object-shift parquets into <output_dir>/<shift>/<sample>.parquet.
 
     The runner (object_shifts: true) writes shifted kinematics to
@@ -465,12 +494,20 @@ def merge_shifted_parquets_by_sample(output_dir, year, categories, max_workers=N
 
     workers = _default_merge_workers(max_workers)
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        futures = [
-            ex.submit(_merge_shift, item)
+        futures = {
+            ex.submit(_merge_shift, item): item[0]
             for item in sorted(shift_sample_files.items())
-        ]
+        }
         for fut in as_completed(futures):
-            fut.result()
+            try:
+                fut.result()
+            except Exception as e:
+                if not ignore_missing:
+                    raise
+                shift, sample = futures[fut]
+                logging.warning(
+                    f"Skipping {sample} [{shift}] shift merge (--ignore_missing): {e!r}"
+                )
 
 
 def accumulate_and_save_cutflows(process, process_samples_map, output_dir, categories):

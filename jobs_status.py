@@ -77,9 +77,9 @@ def parse_args():
     )
     parser.add_argument(
         "--mode",
-        choices=["train", "run"],
+        choices=["train", "run", "plot"],
         required=True,
-        help="processing mode of the prepared jobs (<workflow>__train or <workflow>__run[_<arm>])",
+        help="processing mode of the prepared jobs (<workflow>__train, <workflow>__plot or <workflow>__run[_<arm>])",
     )
     parser.add_argument(
         "--arm",

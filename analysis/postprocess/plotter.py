@@ -44,6 +44,14 @@ class CoffeaPlotter:
         workflow_config = config_builder.build_workflow_config()
         self.histogram_config = workflow_config.histogram_config
         self.datasets = workflow_config.datasets
+        # fit configuration: the uncertainty band uses the same nuisances and
+        # per-process policy as the datacards (see scripts/plots/slim_datamc.py)
+        self.combine = getattr(workflow_config, "combine", None) or {}
+        from analysis.sinks.slim_inputs import required_object_shifts
+        self.object_shifts = {
+            s[: -len("Up")] if s.endswith("Up") else s[: -len("Down")]
+            for s in required_object_shifts(workflow_config, year)
+        }
 
         # load luminosities and plotting style params
         postprocess_dir = Path.cwd() / "analysis" / "postprocess"
@@ -181,32 +189,87 @@ class CoffeaPlotter:
 
                 # save variations histograms
                 if key == "mc":
-                    for variation in get_variations_keys(self.processed_histograms):
-                        var_cats = [v for v in aux_histogram.axes["variation"]]
-                        if not f"{variation}Up" in var_cats:
-                            continue
-                        up, down = self.get_variations(
-                            variable=variable,
-                            category=category,
-                            variation=variation,
-                            histogram=aux_histogram,
-                        )
+                    var_cats = [v for v in aux_histogram.axes["variation"]]
+                    for variation in self.band_variations():
+                        if (
+                            f"{variation}Up" in var_cats
+                            and f"{variation}Down" in var_cats
+                            and self.applies_to(variation, process)
+                        ):
+                            up, down = self.get_variations(
+                                variable=variable,
+                                category=category,
+                                variation=variation,
+                                histogram=aux_histogram,
+                            )
+                        else:
+                            # process not affected by this systematic: its nominal
+                            # enters the Up/Down sums (otherwise Up/Down would miss
+                            # this process and the band would be wrong)
+                            up = self.get_histogram(
+                                variable=variable,
+                                category=category,
+                                variation="nominal",
+                                histogram=aux_histogram,
+                            )
+                            # separate object: Up and Down must never alias
+                            down = up.copy()
                         if f"{variation}Up" in histogram_info[key]["variations"]:
                             histogram_info[key]["variations"][f"{variation}Up"] += up
                             histogram_info[key]["variations"][f"{variation}Down"] += down
                         else:
-                            histogram_info[key]["variations"][f"{variation}Up"] = up
-                            histogram_info[key]["variations"][f"{variation}Down"] = down
+                            # copies, so the in-place += of later processes never
+                            # touches another histogram (or the other direction)
+                            histogram_info[key]["variations"][f"{variation}Up"] = up.copy()
+                            histogram_info[key]["variations"][f"{variation}Down"] = down.copy()
 
         return histogram_info
 
-    def plot_uncert_band(self, histogram_info, ax):
-        # initialize up/down errors with statisticall error
-        mcstat_err2 = self.nominal_variances
-        err2_up = mcstat_err2
-        err2_down = mcstat_err2
+    def band_variations(self):
+        """Systematics entering the band: those of the fit (combine.shape_systematics
+        weight shapes + the configured object shifts) when the workflow defines them,
+        otherwise every variation in the histograms. This also drops lhe_pdf_alphaS
+        (= lhe_pdf (+) lhe_alphaS, double counting)."""
+        variations = get_variations_keys(self.processed_histograms)
+        fit_systs = self.combine.get("shape_systematics")
+        if fit_systs:
+            allowed = set(fit_systs) | self.object_shifts
+            variations = [v for v in variations if v in allowed]
+        return variations
 
-        for variation in get_variations_keys(self.processed_histograms):
+    def applies_to(self, variation, process):
+        """Card policy: no_theory processes (tt, free rateParam) take nominal for
+        scalevar_*/ps_*; no_scalevar processes take nominal for scalevar_*."""
+        if not self.combine:
+            return True
+        classes = set(self.combine.get("classes", []))
+        process_classes = {
+            c
+            for c, procs in self.combine.get("process_map", {}).items()
+            if c in classes and process in procs
+        }
+        if variation.startswith(("scalevar", "ps_")) and process_classes & set(
+            self.combine.get("no_theory", [])
+        ):
+            return False
+        if variation.startswith("scalevar") and process_classes & set(
+            self.combine.get("no_scalevar", [])
+        ):
+            return False
+        return True
+
+    def plot_uncert_band(self, histogram_info, ax):
+        # initialize up/down errors with the MC statistical error.
+        # NOTE: copies! err2_up/err2_down used to be the SAME array as
+        # self.nominal_variances, so the in-place += below added the Up and the Down
+        # contributions to both sides (and corrupted nominal_variances).
+        mcstat_err2 = np.array(self.nominal_variances, dtype=float)
+        err2_up = mcstat_err2.copy()
+        err2_down = mcstat_err2.copy()
+
+        for variation in self.band_variations():
+            if f"{variation}Up" not in histogram_info["mc"]["variations"]:
+                continue
             # Up/down variations for a single MC sample
             var_up = histogram_info["mc"]["variations"][f"{variation}Up"].values()
             var_down = histogram_info["mc"]["variations"][f"{variation}Down"].values()
@@ -397,7 +460,8 @@ class CoffeaPlotter:
                 nominal_mc_hists = list(histogram_info["mc"]["nominal"].values())
                 for process in histogram_info["mc"]["nominal"]:
                     mc_labels.append(process)
-                    mc_colors.append(self.color_map[process])
+                    # None -> matplotlib picks a colour (process not in this workflow's map)
+                    mc_colors.append(self.color_map.get(process))
         else:
             nominal_mc_hists = []
             for cat in histogram_info["categories"]:

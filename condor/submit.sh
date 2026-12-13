@@ -46,8 +46,8 @@ cd $BASEDIR
 python3 - "$WORKDIR/arguments.json" "$WORKDIR/mode_opts.bin" <<'PYMODE'
 import json, sys
 args = json.load(open(sys.argv[1]))
-if args.get('mode') not in ('train', 'run'):
-    sys.exit('arguments.json has no train/run mode: regenerate the job files')
+if args.get('mode') not in ('train', 'run', 'plot'):
+    sys.exit('arguments.json has no train/run/plot mode: regenerate the job files')
 items = ['--mode', args['mode'], '--folds', str(args.get('folds', 5))]
 if args.get('arm'):
     items += ['--arm', args['arm']]

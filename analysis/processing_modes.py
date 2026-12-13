@@ -1,19 +1,23 @@
 """CLI and preflight shared by local execution and Condor preparation.
 
-Two processing modes:
+Three processing modes:
   train  model-independent slim trees: nominal with every weight variation, plus
          one slim tree per object shift (training, offline inference, cards)
   run    NanoAOD scored inline by a registered k-fold model into templates
+  plot   control plots only: every histogram_config variable, filled per category
+         with every weight variation and object shift into the job .coffea
+         (run_postprocess.py --postprocess --plot). No MVA, no model, no folds.
 """
 from analysis.features.hww import signature, selection_signature
 from analysis.models.registry import FoldModels, resolve_model
 
-MODES = ('train', 'run')
+MODES = ('train', 'run', 'plot')
 
 
 def add_arguments(parser):
     parser.add_argument('--mode', choices=MODES, required=True,
-                        help='train: slim trees, no model; run: inline scored templates (needs a model)')
+                        help='train: slim trees, no model; run: inline scored templates (needs a model); '
+                             'plot: full control histograms of every configured variable')
     parser.add_argument('--folds', type=int, default=5, help='event modulo k folds, at least 2')
     parser.add_argument('--arm', choices=['A', 'B'], default=None,
                         help='RUN: H+c signal arm for inclusive A/B workflows (A: all 4FS; B: 4FS GEN0 + 3FS GEN>=1)')
@@ -40,6 +44,18 @@ def validate(config, mode, folds, manifest=None, diagnostic=False, year=None, ar
         raise ValueError('folds must be in [2, 32767]')
     if mode not in MODES:
         raise ValueError(f'Unknown processing mode: {mode}')
+    if mode == 'plot':
+        if manifest or arm:
+            raise ValueError('plot does not score a model; do not pass --model_manifest/--arm')
+        if workflow:
+            from analysis.stitching.hplusc_routeb import RouteBConfig
+            routeb = RouteBConfig.from_workflow(workflow)
+            # Inclusive A/B workflows: plot keeps the arm-A signal (all 4FS, no 3FS),
+            # normalised to the full generated sumw. A non-deferred Route B stitch
+            # would need the stitching weights of the card builder: not supported.
+            if routeb is not None and not routeb.defer_selection:
+                raise ValueError('plot supports Route B only on inclusive A/B workflows (defer_selection)')
+        return None
     if config.combine is None or config.mva is None:
         raise ValueError('TRAIN/RUN require an HWW workflow with mva and combine configuration')
     signature(config)

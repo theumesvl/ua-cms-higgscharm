@@ -99,7 +99,7 @@ Years: `2022preEE`, `2022postEE`, `2023preBPix`, `2023postBPix`.
 **Monitor / resubmit:**
 ```bash
 watch condor_q
-python3 jobs_status.py --workflow hww_combine_2dcat --year 2022postEE --eos
+python3 jobs_status.py --workflow hww_combine_2dcat --year 2022postEE --mode run --eos --output_format parquet
 ```
 
 > **Trap:** `jobs_status.py`'s site blacklist is **memoryless** — it re-admits
@@ -425,6 +425,31 @@ python3 run_postprocess.py --workflow hww_combine_2dcat --year 2022postEE \
 ```
 
 Add `--blind` to suppress data in the signal region.
+
+#### Control-region plots of every variable (`--mode plot`)
+
+`--mode plot` processes NanoAOD straight into the workflow's histograms: every
+`histogram_config` variable, per category, with every weight systematic and object
+shift. No MVA features, model or folds; jobs write `.coffea` files to
+`outputs/<workflow>__plot/<year>/`. Use it for the control-region workflows, e.g.
+`hww_top_CR` and `hww_high_mass_CR`:
+
+```bash
+# submit (alternative samples such as tt hDamp are skipped automatically)
+python3 runner.py -w hww_top_CR -y 2022preEE --eos --submit --mode plot
+# monitor / resubmit
+python3 jobs_status.py -w hww_top_CR -y 2022preEE --eos --mode plot --output_format coffea
+# postprocess + plot (add --ignore_missing while jobs are still running)
+python3 run_postprocess.py -w hww_top_CR -y 2022preEE --eos --output_path plot \
+        --postprocess --plot
+```
+
+- H+c on inclusive A/B (Route B) workflows: plot mode always uses the arm-A
+  signal (all central 4FS, no 3FS), normalised to the full generated sumw.
+- negrw is not applied in plot mode: V+jets/DY use their plain signed weights.
+- The uncertainty band uses the fit's `combine.shape_systematics` plus the object
+  shifts, with the card policy (`no_theory`/`no_scalevar`); lnN rates are not
+  included.
 
 ### Impacts (existing tooling)
 

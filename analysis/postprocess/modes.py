@@ -85,7 +85,8 @@ def merge_train(workflow, era, condor_dir='condor', folds=5, exclusions=None, fi
     return dest, summary
 
 
-def merge_run(workflow, era, arm=None, condor_dir='condor', remerge=False, exclusions=None, fileset_json=None, output_root=None):
+def merge_run(workflow, era, arm=None, condor_dir='condor', remerge=False, exclusions=None, fileset_json=None, output_root=None,
+              ignore_missing=False):
     from coffea.util import save
     from analysis.utils.output_dir_maker import output_workflow_name
     from scripts.combine.build_cards_from_templates import merge_outputs
@@ -102,7 +103,12 @@ def merge_run(workflow, era, arm=None, condor_dir='condor', remerge=False, exclu
             marker = Path(arguments['output_path']) / f'{job.name}_{jobid}.coffea'
             (files if marker.is_file() else missing).append(marker)
     if missing:
-        raise SystemExit(f'{len(missing)} RUN job outputs missing, e.g. {[str(m) for m in missing[:5]]}')
+        msg = f'{len(missing)} RUN job outputs missing, e.g. {[str(m) for m in missing[:5]]}'
+        if not ignore_missing:
+            raise SystemExit(msg)
+        logging.warning(f'{msg} -- continuing with {len(files)} available outputs (--ignore_missing)')
+        if not files:
+            raise SystemExit('--ignore_missing: no RUN job outputs exist yet')
     output = merge_outputs(files)
     if arm is not None and output['provenance'].get('signal_arm') != {arm}:
         raise SystemExit(f'RUN outputs are not all arm {arm}')
@@ -110,10 +116,20 @@ def merge_run(workflow, era, arm=None, condor_dir='condor', remerge=False, exclu
     from analysis.processing_checks import check_dataset_coverage, load_exclusions, sample_kind
     datasets = get_dataset_config(era)
     mc = {s for s in output['samples'] if sample_kind(s, datasets[s]) == 'mc'}
-    coverage = check_dataset_coverage(workflow, era, mc, output['execution_checks']['files'],
-                                      load_exclusions(exclusions), fileset_json)
+    try:
+        coverage = check_dataset_coverage(workflow, era, mc, output['execution_checks']['files'],
+                                          load_exclusions(exclusions), fileset_json)
+    except ValueError as e:
+        if not ignore_missing:
+            raise
+        logging.warning(f'coverage check failed (ignored, --ignore_missing): {e}')
+        coverage = {'error': str(e)}
+    if ignore_missing:
+        coverage = {'partial': True, 'missing_job_outputs': sorted(str(m) for m in missing), 'coverage': coverage}
     root = Path(json.loads((jobs[0] / 'arguments.json').read_text())['output_path']).parents[2].parent
-    dest = root / 'outputs' / f'{job_workflow}_merged' / era
+    # partial merges go to a separate directory so they are never mistaken for the final one
+    suffix = '_merged_partial' if ignore_missing else '_merged'
+    dest = root / 'outputs' / f'{job_workflow}{suffix}' / era
     tmp = _replace(dest, remerge)
     save(output, str(tmp / 'run.coffea'))
     (tmp / 'coverage.json').write_text(json.dumps(coverage, indent=1, sort_keys=True, default=sorted) + '\n')

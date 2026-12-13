@@ -65,7 +65,7 @@ python3 submit_condor.py -w hww_MVA --dataset TTto2L2Nu -y 2022postEE --submit -
 **Monitor jobs:**
 ```bash
 watch condor_q
-python3 jobs_status.py -w hww_MVA -y 2022postEE --eos
+python3 jobs_status.py -w hww_MVA -y 2022postEE --mode run --eos --output_format parquet   # --mode train|run is required
 ```
 
 **Outputs:**
@@ -275,7 +275,7 @@ Everything else derives automatically:
 | Step | Directory | Command |
 |------|-----------|---------|
 | Process | higgscharm | `python3 runner.py -w hww_MVA -y 2022postEE --submit --eos --output_format parquet` |
-| Monitor | higgscharm | `python3 jobs_status.py -w hww_MVA -y 2022postEE --eos` |
+| Monitor | higgscharm | `python3 jobs_status.py -w hww_MVA -y 2022postEE --mode run --eos --output_format parquet` |
 | Postprocess | higgscharm | `python3 run_postprocess.py -w hww_MVA -y 2022postEE --postprocess --output_format parquet --mva` |
 | Train | b-hive | `./train_MVA.sh --version <version> --filelist <OUTPUT_DIR>/.../filelists/base.txt --epochs 50` |
 | Infer | higgscharm | `python3 run_postprocess.py -w hww_MVA -y 2022postEE --output_format parquet --infer --model-path <path-to-best_model.pt>` |

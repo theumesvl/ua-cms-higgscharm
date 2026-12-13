@@ -94,6 +94,16 @@ if __name__ == "__main__":
 
     # get datasets to run over for selected workflow and year
     datasets_to_run_over = get_datasets_to_run_over(args.workflow, args.year)
+    if args.mode == "plot":
+        # alternative samples (combine.alternative_samples, e.g. tt hDamp) only build a
+        # nuisance's templates; run_postprocess drops them from the plots anyway
+        combine = WorkflowConfigBuilder(args.workflow).build_workflow_config().combine
+        if combine and combine.get("alternative_samples"):
+            from scripts.combine.alternative_templates import alternative_sample_names
+            skipped = alternative_sample_names(combine)
+            if skipped & set(datasets_to_run_over):
+                print(f"plot mode: skipping alternative samples {sorted(skipped & set(datasets_to_run_over))}")
+            datasets_to_run_over = [d for d in datasets_to_run_over if d not in skipped]
 
     # check if the input fileset for the given year exists, generate it otherwise
     fileset_checker(samples=datasets_to_run_over, year=args.year)

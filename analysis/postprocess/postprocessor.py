@@ -56,7 +56,7 @@ def fill_histograms_from_parquets(
                     f"No partition parquets for {sample} [{category}]; "
                     f"selection kept zero events - returning empty histograms"
                 )
-                return copy.deepcopy(histograms)
+                return copy.deepcopy(histograms), set()
             if not valid_parquets:
                 logging.warning(
                     f"All partition parquets empty for {sample} [{category}]; "
@@ -75,11 +75,16 @@ def fill_histograms_from_parquets(
         # build variables map
         variables_map = {}
         variables_mask_map = {}
+        missing_variables = set()
         for variable in variables:
-            if variable in sample_df.columns:
-                variable_array = sample_df[variable].values
-            else:
+            if variable not in sample_df.columns:
+                # e.g. TRAIN slim trees only keep the MVA features. Leave the
+                # histogram empty (previously the PREVIOUS variable's array was
+                # silently reused here and filled into this histogram).
                 logging.info(f"Could not find variable {variable} for sample {sample}")
+                missing_variables.add(variable)
+                continue
+            variable_array = sample_df[variable].values
             if variable_array.dtype.type is np.object_:
                 variable_array = np.array(
                     [x if x is not None else np.nan for x in variable_array], dtype=bool
@@ -104,14 +109,59 @@ def fill_histograms_from_parquets(
                 ]
             )
         )
-        nominal_weights = sample_df[partial_weights].prod(axis=1).values
-        if len(partial_weights) > 0:
+        # Two parquet layouts exist:
+        #  - legacy/plotting: per-factor weight_<syst> columns (+ full weight_<syst>Up/Down)
+        #  - TRAIN slim trees: only the full weight_nominal and full weight_<syst>Up/Down
+        factor_weights = [w for w in partial_weights if w in sample_df.columns]
+        weight_scale = 1.0
+        if factor_weights:
+            nominal_weights = sample_df[factor_weights].prod(axis=1).values
             logging.info(
-                f"weights: {[w.replace('weight_','') for w in partial_weights]}"
+                f"weights: {[w.replace('weight_','') for w in factor_weights]}"
             )
+        elif "weight_nominal" in sample_df.columns:
+            nominal_weights = sample_df["weight_nominal"].values
+            logging.info("weights: weight_nominal (slim layout)")
+            if "signed_weight_nominal" in sample_df.columns:
+                # negrw-corrected slim weights: restore the signed selected yield,
+                # same convention as scripts/mva/split_slim.py
+                corrected = sample_df["weight_nominal"].sum()
+                if corrected != 0:
+                    weight_scale = sample_df["signed_weight_nominal"].sum() / corrected
+                logging.info(f"negrw yield renormalisation: {weight_scale:.4f}")
+        else:
+            # data (or no weight columns at all): unit weights
+            nominal_weights = np.ones(len(sample_df))
+        nominal_weights = nominal_weights * weight_scale
+
+        # Variables absent from the parquet (e.g. TRAIN slim trees keep only the
+        # MVA features) are filled with a constant in-range placeholder (the axis'
+        # first bin), so multi-variable histograms still carry the present axes
+        # correctly (e.g. met_pt in the met_pt x met_phi histogram). The missing
+        # variables themselves are meaningless and are reported back so the
+        # plotter skips them.
+        sample_histograms = copy.deepcopy(histograms)
+        for variable in sorted(missing_variables):
+            if histogram_config.layout == "individual":
+                hist_key = variable
+            else:
+                hist_key = next(
+                    (k for k, v in histogram_config.layout.items() if variable in v),
+                    None,
+                )
+            if hist_key is None or hist_key not in sample_histograms:
+                # axis defined but not used by any histogram (e.g. lhe_* gen-level
+                # variables, absent in data): nothing to fill, nothing to plot
+                missing_variables.discard(variable)
+                continue
+            axis = sample_histograms[hist_key].axes[variable]
+            try:
+                placeholder = axis.value(0)
+            except TypeError:  # Boolean axes
+                placeholder = 0
+            variables_map[variable] = np.full(len(sample_df), placeholder)
 
         # fill nominal histograms
-        sample_histograms = copy.deepcopy(histograms)
         fill_args = {
             "histograms": sample_histograms,
             "histogram_config": histogram_config,
@@ -129,11 +179,11 @@ def fill_histograms_from_parquets(
                 for variation in ["Up", "Down"]:
                     syst_name = f"{syst}{variation}"
                     if syst_name in sample_df.columns:
-                        fill_args["weights"] = sample_df[syst_name].values
+                        fill_args["weights"] = sample_df[syst_name].values * weight_scale
                         fill_args["variation"] = syst_name.replace("weight_", "")
                         fill_histogram(**fill_args)
 
-    return sample_histograms
+    return sample_histograms, missing_variables
 
 
 def save_histograms_by_sample(
@@ -146,15 +196,17 @@ def save_histograms_by_sample(
     nocutflow,
     output_format,
     skipmerging,
+    ignore_missing=False,
 ):
     """Accumulate, scale, and save histograms for a single sample"""
     print_header(f"Processing {sample} outputs")
 
     # get histograms
+    missing_variables = set()
     if output_format == "coffea":
         histograms = accumulate_histograms(grouped_outputs, sample)
     elif output_format == "parquet":
-        histograms = fill_histograms_from_parquets(
+        histograms, missing_variables = fill_histograms_from_parquets(
             year, sample, categories, workflow_config, output_dir
         )
     else:
@@ -164,7 +216,10 @@ def save_histograms_by_sample(
     # The weight's sumw now comes from the parquet metadata (see get_lumi_weight),
     # not metadata["sumw"], so a missing per-job .coffea no longer breaks it.
     metadata = accumulate_metadata(grouped_outputs, sample)
-    weight = get_lumi_weight(year, sample, output_dir, categories)
+    weight = get_lumi_weight(
+        year, sample, output_dir, categories, ignore_missing,
+        metadata_sumw=metadata.get("sumw"),
+    )
 
     # scale histograms by lumi-xsec weight
     scaled_histograms = {
@@ -175,6 +230,8 @@ def save_histograms_by_sample(
     # save cutflows if requested
     if not nocutflow:
         save_cutflows(metadata, categories, sample, weight, output_dir)
+
+    return missing_variables
 
 
 def save_histograms_by_process(

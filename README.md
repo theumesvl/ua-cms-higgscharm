@@ -147,14 +147,23 @@ watch condor_q
 ```
 To get a summary of missing, failed, or incomplete jobs, and resubmit them, use:
 ```bash
-python3 jobs_status.py --workflow <workflow> --year <campaign> --eos
+python3 jobs_status.py --workflow <workflow> --year <campaign> --mode <train|run> [--arm A|B] --eos --output_format parquet
 ```
+`--mode` is required: it selects the prepared jobs in `condor/<workflow>__train/<year>` or
+`condor/<workflow>__run[_<arm>]/<year>`. Pass the same `--eos`, `--output_root` and `--output_format`
+used when preparing the jobs with `runner.py` (the script refuses to run otherwise). `--reset` is no longer supported.
+
 This command will:
 - Report total expected, completed, and missing jobs per dataset.
 - Analyze recent xrootd-related errors on a per-dataset basis.
 - Optionally regenerate input filesets for datasets with failing sites. By default, datasets are grouped by identical failing sites to minimize repeated fetches.
 - Use the `--single_fetch` flag to merge all datasets with failing sites into a single group such that `fetch.py` is run only once.
-- Optionally resubmit missing jobs.
+- Optionally resubmit missing jobs (writes `missing.txt`, backs up the submit file as `*_all.sub`, then `condor_submit`).
+
+Note: `run_postprocess.py --mode train|run` also verifies that every job finished, but only as a gate —
+it refuses to merge if any output is missing and never resubmits. Loop `jobs_status.py` until nothing is
+missing, then merge (add `--remerge` to rebuild an existing merged output).
+See [docs/JOB_STATUS_AND_RESUBMISSION.md](docs/JOB_STATUS_AND_RESUBMISSION.md).
 
 
 ### Postprocessing

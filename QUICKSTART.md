@@ -45,7 +45,7 @@ ln -sfn /eos/user/c/cgupta/higgscharm/outputs outputs   # if not already linked
 python runner.py -w hww_MVA -y 2022postEE --output_format parquet --eos --submit --memory 6000
 
 # 2. Check completion / resubmit failures (parquet-aware):
-python jobs_status.py -w hww_combine -y 2022postEE --eos --output_format parquet
+python jobs_status.py -w hww_combine -y 2022postEE --mode run --eos --output_format parquet   # --mode train|run is required
 #    -> reports finished/missing per dataset; answer y to blacklist bad xrootd sites + resubmit
 
 # 3. Merge shards (base coffea/torch env)

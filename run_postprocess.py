@@ -96,10 +96,13 @@ def parse_arguments():
         help="Use outputs stored on eos. Useful when running the postprocessing from lxplus",
     )
     parser.add_argument(
-        "--output_path", 
+        "--output_path",
         type=str,
-        default=None, 
-        help="Make certain additions to the output path. For now, the only implementation is that 'train' adds '__train' to the output_dir, such that runs with mode train can be plotted in run mode or without specifying any mode"
+        choices=["train", "plot"],
+        default=None,
+        help="read the outputs of jobs processed with --mode train|plot "
+             "(outputs/<workflow>__<output_path>/<year>). Use --output_format parquet "
+             "for train and coffea (default) for plot",
     )
     parser.add_argument(
         "--nocutflow", action="store_true", help="Enable postprocessing"
@@ -154,8 +157,8 @@ def check_output_dir(workflow: str, year: str, output_path) -> Path:
     - Returns the valid Path if successful.
     - Raises FileNotFoundError if required directories are missing.
     """
-    if args.output_path == "train":
-        workflow_dir = workflow + "__train"
+    if args.output_path:
+        workflow_dir = f"{workflow}__{args.output_path}"
     else:
         workflow_dir = workflow
     output_dir = OUTPUT_DIR / workflow_dir / year
@@ -281,6 +284,17 @@ if __name__ == "__main__":
             sample_name = get_sample_name(output_file, args.year)
             grouped_outputs[sample_name].append(output_file)
 
+        # alternative samples (e.g. tt hDamp Up/Down, combine.alternative_samples) are
+        # replacements for a nominal sample, not extra backgrounds: stacking them
+        # would double-count tt. Keep them out of the cutflow/plots.
+        combine_cfg = getattr(workflow_config, "combine", None) or {}
+        if combine_cfg.get("alternative_samples"):
+            from scripts.combine.alternative_templates import alternative_sample_names
+            alternatives = alternative_sample_names(combine_cfg) & set(grouped_outputs)
+            for sample in sorted(alternatives):
+                logging.info(f"Skipping alternative sample {sample} (combine.alternative_samples)")
+                del grouped_outputs[sample]
+
         process_samples_map = get_process_sample_map(grouped_outputs.keys(), args.year)
 
         if args.output_format == "parquet":
@@ -295,8 +309,9 @@ if __name__ == "__main__":
                     ignore_missing=args.ignore_missing,
                 )
 
+        missing_variables = set()
         for sample in grouped_outputs:
-            save_histograms_by_sample(
+            missing_variables |= save_histograms_by_sample(
                 grouped_outputs,
                 sample,
                 args.year,
@@ -309,6 +324,15 @@ if __name__ == "__main__":
                 ignore_missing=args.ignore_missing,
             )
             gc.collect()
+
+        # variables absent from (some) sample outputs are not plotted (see --plot)
+        with open(output_dir / "missing_variables.json", "w") as f:
+            json.dump(sorted(missing_variables), f, indent=1)
+        if missing_variables:
+            logging.info(
+                f"Variables missing from the outputs (will not be plotted): "
+                f"{sorted(missing_variables)}"
+            )
 
         for process in process_samples_map:
             save_histograms_by_process(
@@ -503,6 +527,12 @@ if __name__ == "__main__":
                     f"  'python3 run_postprocess.py -w {args.workflow} -y {args.year} --postprocess'"
                 )
 
+        missing_variables_file = output_dir / "missing_variables.json"
+        skip_variables = (
+            set(json.loads(missing_variables_file.read_text()))
+            if missing_variables_file.exists()
+            else set()
+        )
         print_header(f"Running plotter for {args.year}")
         plotter = CoffeaPlotter(
             workflow=args.workflow,
@@ -517,6 +547,9 @@ if __name__ == "__main__":
                 f"Plotting histograms by '{group_by if group_by == 'process' else group_by['name']}' for category '{category}'"
             )
             for variable in workflow_config.histogram_config.variables:
+                if variable in skip_variables:
+                    logging.info(f"{variable}: not in the outputs, skipping")
+                    continue
                 if args.pass_axis:
                     if variable == args.pass_axis:
                         continue
