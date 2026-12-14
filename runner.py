@@ -108,6 +108,18 @@ if __name__ == "__main__":
     # check if the input fileset for the given year exists, generate it otherwise
     fileset_checker(samples=datasets_to_run_over, year=args.year)
 
+    # The jobs merge their corrections into ONE summary per year, next to the outputs of the year
+    # (<root>/outputs/<workflow>/<year>/<year>_corrections.txt): start it afresh for this run.
+    if args.submit:
+        from analysis.corrections.summary import reset_year_corrections_summary
+        from analysis.utils.output_dir_maker import output_workflow_name
+        from analysis.utils.path_handler import Paths
+
+        year_dir = Paths(eos=args.eos, root=getattr(args, "output_root", None)).workflow_path(
+            output_workflow_name(args.workflow, args.mode, getattr(args, "arm", None)), args.year, None
+        )
+        reset_year_corrections_summary(year_dir)
+
     # submit (or prepare) a job for each dataset using the given arguments
     cmd = ["python3", "submit_condor.py"]
     for dataset in datasets_to_run_over:

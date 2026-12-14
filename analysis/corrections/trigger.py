@@ -51,6 +51,7 @@ Links: muons https://cms-analysis-corrections.docs.cern.ch/corrections/MUO/
        electrons https://twiki.cern.ch/twiki/bin/view/CMS/EgammSFandSSRun3#Scale_factors_and_correction_AN1
 """
 
+import warnings
 import gzip
 import itertools
 import json
@@ -309,7 +310,7 @@ class TriggerWeights:
         """
         self.trigger_report = []
         wps = triggerSFs_leptonWP_inputs
-        print(f"Trigger SFs for {triggerSF_particles} with working points: muon {wps['muon']}, electron {wps['electron']}")
+        self.add_trigger_info("working points", f"muon {wps['muon']}, electron {wps['electron']}", particles=list(triggerSF_particles))
 
         # The working points decide, once and for all legs of a flavour, whether the HWW per-leg files are used.
         self.use_HWW_files = {particle: self.uses_HWW_files(particle, wps) for particle in ["muon", "electron"]}
@@ -324,8 +325,12 @@ class TriggerWeights:
         self.apply_DZ_eff = (trigger_sf_config or {}).get("apply_DZ_filter_eff", True)
         if not isinstance(self.apply_DZ_eff, bool):
             raise ValueError(f"event_weights: trigger: apply_DZ_filter_eff must be true or false, got '{self.apply_DZ_eff}'.")
-        print("DZ filter efficiencies: " + ("applied (DZ_EFF in trigger.py)" if self.apply_DZ_eff
-                                             else "not applied (apply_DZ_filter_eff: false): 100% for all triggers with a DZ filter"))
+        self.add_trigger_info(
+            "DZ filter efficiencies",
+            "applied (DZ_EFF in trigger.py; the data/MC efficiencies per trigger are listed under dz_filter)"
+            if self.apply_DZ_eff
+            else "not applied (apply_DZ_filter_eff: false): 100% for all triggers with a DZ filter",
+        )
 
         registered = []          # triggers with efficiencies for all their legs
         uncovered_triggers = []  # leg particles of the triggers in the selection that have no SF
@@ -351,12 +356,11 @@ class TriggerWeights:
         # 4. one OR of all registered triggers
         if registered:
             if all(trig["type"] == self.MULTI for trig in registered):
-                print("WARNING: only multi lepton triggers are used for the trigger SF. At least one single lepton trigger is probably expected.")
-            print("All triggers with SF are combined into one OR for the trigger SF.")
+                self.add_trigger_info("warning", "WARNING: only multi lepton triggers are used for the trigger SF. At least one single lepton trigger is probably expected.")
             triggers = self.load_OR_triggers(registered)
             nominal_sf = self.calculate_OR_SF(triggers, syst, n_leptons=2, uncovered_triggers=uncovered_triggers)
         else:
-            print("WARNING: no trigger with available efficiencies: no trigger SF applied (SF = 1 for all events).")
+            self.add_trigger_info("warning", "WARNING: no trigger with available efficiencies: no trigger SF applied (SF = 1 for all events).")
             nominal_sf = np.ones(len(self.events))
 
         self.finalize_trigger_report()
@@ -382,24 +386,22 @@ class TriggerWeights:
         known_flags = [flag for flag, names in trigger_flags_year.items() if names]
         selection_flags = list(dict.fromkeys(flag for flags in (hlt_paths or {}).values() for flag in flags or []))
         requested = list(dict.fromkeys((trigger_sf_config or {}).get("flags") or []))
-        print(f"Trigger flags defined for {self.year} in trigger_flags.yaml: {known_flags}")
-        print(f"Trigger flags in the trigger selection (hlt_paths): {selection_flags}")
-        print(f"Trigger flags listed for trigger SFs (event_weights: trigger: flags): {requested}")
+        self.add_trigger_info("trigger flags", "info", defined_for_year=known_flags, in_trigger_selection=selection_flags, requested_SF=requested)
 
         for flag in selection_flags:
             if flag not in known_flags:
-                print(f"WARNING: trigger flag '{flag}' in hlt_paths is not defined for {self.year} in trigger_flags.yaml.")
+                self.add_trigger_info("warning", f"WARNING: trigger flag '{flag}' in hlt_paths is not defined for {self.year} in trigger_flags.yaml.")
         use_flags = []
         for flag in requested:
             if flag not in known_flags:
-                print(f"WARNING: trigger SF requested for flag '{flag}', which is not defined for {self.year} in trigger_flags.yaml: ignored.")
+                self.add_trigger_info("warning", f"WARNING: trigger SF requested for flag '{flag}', which is not defined for {self.year} in trigger_flags.yaml: ignored.")
             elif flag not in selection_flags:
-                print(f"WARNING: trigger SF requested for flag '{flag}', which is not in the trigger selection (hlt_paths): ignored.")
+                self.add_trigger_info("warning", f"WARNING: trigger SF requested for flag '{flag}', which is not in the trigger selection (hlt_paths): ignored.")
             else:
                 use_flags.append(flag)
         for flag in selection_flags:
             if flag in known_flags and flag not in requested:
-                print(f"WARNING: trigger flag '{flag}' is in the trigger selection (hlt_paths), but not listed under event_weights: trigger: flags: "
+                self.add_trigger_info("warning", f"WARNING: trigger flag '{flag}' is in the trigger selection (hlt_paths), but not listed under event_weights: trigger: flags: "
                       f"no trigger SF for its triggers (events that can only fire those get SF = 1).")
         return use_flags, selection_flags
 
@@ -701,8 +703,6 @@ class TriggerWeights:
         """
         legs, leg_particles = self.get_trigger_legs(trigger_name)
         if not legs:
-            print(f"WARNING: [{trigger_flag}] {trigger_name}: no lepton legs recognised in the name (legs named (Iso)(Tk)Mu<pt>, Ele<pt>, "
-                  f"Di/Double/Triple<lepton><pt> or Triple<lepton>_<pt>_<pt>_<pt> are recognised): no trigger SF for this trigger.")
             self.add_trigger_report(trigger_flag, trigger_name, "skipped (no lepton legs recognised)", legs=legs)
             return None
         trigger_type = self.SINGLE if len(legs) == 1 else self.MULTI
@@ -733,7 +733,6 @@ class TriggerWeights:
                     f"{message}. Provide the efficiencies, remove '{trigger_flag}' from event_weights: trigger: flags, "
                     f"or set event_weights: trigger: on_missing_file: skip in the workflow config."
                 )
-            print(f"WARNING: {message} -> no trigger SF for this trigger (on_missing_file: skip).")
             self.add_trigger_report(trigger_flag, trigger_name, "skipped (efficiency not found)", legs=legs, missing_files=missing)
             return None
 
@@ -865,13 +864,6 @@ class TriggerWeights:
                     },
                 }
                 leg_infos.append(info)
-                mc = source["mc"]
-                print(f"[{trig['flag']}] {trig['name']} leg{legnumber} ({info['leg']}, {info['particle']}): "
-                      f"{mc['path'].split('/')[-1]} {mc['correction']}" + (f" {mc['path_key']}" if mc["path_key"] else "") +
-                      f", limits mc {info['limits']['mc']}")
-            if trig.get("dz") is not None:
-                desc = self.describe_DZ_source(trig["dz"])
-                print(f"[{trig['flag']}] {trig['name']} DZ filter ({trig['dz']['channel']}): data {desc['data']}, mc {desc['mc']}")
             triggers.append({"name": trig["name"], "flag": trig["flag"], "legs": leg_infos, "dz": trig.get("dz")})
         return triggers
 
@@ -893,12 +885,9 @@ class TriggerWeights:
         slots = self.get_leading_leptons(n_leptons)
         n_events = len(slots[0]["pt"])
         if not triggers:
-            print("WARNING: no usable triggers: no trigger SF applied.")
             return np.ones(n_events)
 
         ladders = {particle: self.get_leg_ladder(triggers, particle) for particle in ["muon", "electron"]}
-        for particle, ladder in ladders.items():
-            print(f"{particle} leg ladder: {[leg['leg'] for leg in ladder]}")
 
         full_eff, per_trigger_eff, leg_effs, n_adjusted, dz_effs = {}, {}, {}, {}, {}
         for eff_type in ["data", "mc"]:
@@ -933,11 +922,7 @@ class TriggerWeights:
         if uncovered_triggers:
             uncovered = has_enough_leptons & (mc_eff == 0) & self.get_events_matching_trigger_flavours(slots, uncovered_triggers)
             sf = np.where(uncovered, 1.0, sf)
-            print(f"OR SF: {int(uncovered.sum())} events with >= {min_leptons} lepton(s) can only fire triggers without trigger SF: SF = 1 for those.")
 
-        print(f"OR SF: {int(has_enough_leptons.sum())} / {n_events} events with >= {min_leptons} lepton(s), "
-              f"{int(np.sum(has_enough_leptons & (sf == 0)))} of them with SF = 0 (eff_mc = 0 and no trigger without SF can fire).")
-        self.print_OR_debug(triggers, slots, leg_effs, per_trigger_eff, full_eff, sf, has_enough_leptons, n_debug_events, dz_effs)
         self.check_OR_combination(has_enough_leptons, per_trigger_eff, full_eff, n_adjusted)
         return sf
 
@@ -982,7 +967,7 @@ class TriggerWeights:
                 thr = leg["threshold"]
                 if thr in ladder:
                     if ladder[thr]["filepaths"] != leg["filepaths"]:
-                        print(f"WARNING: two files for a {particle} leg at {thr} GeV: keeping "
+                        self.add_trigger_info("warning", f"WARNING: two files for a {particle} leg at {thr} GeV: keeping "
                               f"{ladder[thr]['filepaths']['mc'].split('/')[-1]}, ignoring "
                               f"{leg['filepaths']['mc'].split('/')[-1]} (from {trig['name']}).")
                     continue
@@ -1186,53 +1171,20 @@ class TriggerWeights:
         """Keep track of what happens with each trigger, for the printout and the corrections summary file."""
         self.trigger_report.append({"flag": trigger_flag, "trigger": trigger_name, "status": status, **info})
 
+    def add_trigger_info(self, label, status, **info):
+        """General information and warnings for the corrections summary file (written once per year), instead of
+        printing them in every job."""
+        if not hasattr(self, "trigger_report"):
+            self.trigger_report = []
+        entry = {"label": label, "status": status, **info}
+        if entry not in self.trigger_report:
+            self.trigger_report.append(entry)
+
     def finalize_trigger_report(self):
-        """All loaded triggers end up in the OR, so they are 'applied'. Print the overview (also ends up in the .out file)."""
+        """All loaded triggers end up in the OR, so they are 'applied'. The overview goes to the corrections summary file."""
         for entry in self.trigger_report:
             if entry["status"] == "loaded":
                 entry["status"] = "applied"
-        print("=" * 90)
-        print(f"TRIGGER SF SUMMARY ({self.year})")
-        if not self.trigger_report:
-            print("  no triggers")
-        for entry in self.trigger_report:
-            print(f"  [{entry['flag']}] {entry['trigger']}: {entry['status']}")
-            for leg, files in entry.get("files", {}).items():
-                for eff_type, path in files.items():
-                    if path:
-                        print(f"      {leg:12s} {eff_type:4s}: {path}")
-            if entry.get("dz_filter"):
-                dz = entry["dz_filter"]
-                print(f"    DZ filter ({dz['channel']}): data {dz['data']}, mc {dz['mc']}")
-            for path in entry.get("missing_files", []):
-                print(f"      missing: {path}")
-        print("=" * 90, flush=True)
-
-    def print_OR_debug(self, triggers, slots, leg_effs, per_trigger_eff, full_eff, sf, has_enough_leptons, n_events=3, dz_effs=None):
-        """Per-event printout of all ingredients of the trigger SF, for the first n_events events with an SF."""
-        flav_name = {FLAV_CODE["muon"]: "muon", FLAV_CODE["electron"]: "electron", 0: "none"}
-        idx = np.flatnonzero(has_enough_leptons)[:n_events]
-        print("=" * 90)
-        print("OR debug. Triggers combined in one OR:")
-        for trig in triggers:
-            legs = ", ".join(f"{leg['leg']} ({leg['particle']})" for leg in trig["legs"])
-            print(f"  [{trig['flag']}] {trig['name']}: {legs}")
-        for i in idx:
-            print("-" * 90)
-            print(f"event index {i}")
-            for k, slot in enumerate(slots):
-                particle = flav_name[int(slot["flav"][i])]
-                print(f"  lepton {k+1} ({particle}): pt = {slot['pt'][i]:8.2f}  eta = {slot['eta'][i]:6.3f}")
-                if particle in leg_effs["data"][k]:
-                    for (leg_name, thr, eff_d), (_, _, eff_m) in zip(leg_effs["data"][k][particle], leg_effs["mc"][k][particle]):
-                        print(f"      leg {leg_name:6s} ({thr:3d} GeV): data = {eff_d[i]:.4f}  mc = {eff_m[i]:.4f}")
-            for name, eff_dz in (dz_effs or {}).get("data", {}).items():
-                print(f"  DZ filter efficiency of {name}: data {eff_dz[i]:.4f} mc {dz_effs['mc'][name][i]:.4f}")
-            print("  single-trigger efficiencies:")
-            for name in per_trigger_eff["data"]:
-                print(f"      {name:48s} data = {per_trigger_eff['data'][name][i]:.4f}  mc = {per_trigger_eff['mc'][name][i]:.4f}")
-            print(f"  OR of all triggers: data = {full_eff['data'][i]:.4f}  mc = {full_eff['mc'][i]:.4f}  -> SF = {sf[i]:.4f}")
-        print("=" * 90)
 
     def check_OR_combination(self, mask, per_trigger_eff, full_eff, n_adjusted):
         """
@@ -1241,19 +1193,17 @@ class TriggerWeights:
         for the efficiencies eff_i of the individual triggers.
         """
         tol = 1e-9
-        print(f"OR checks ({int(mask.sum())} events for which the SF is computed):")
         for eff_type in ["data", "mc"]:
             names = list(per_trigger_eff[eff_type])
+            if not names:
+                continue
             per_trig = np.stack([per_trigger_eff[eff_type][name] for name in names])
             comb = full_eff[eff_type]
-            for k, name in enumerate(names):
-                print(f"  [{eff_type}] {name}: nonzero efficiency in {int(np.sum(mask & (per_trig[k] > 0)))} events")
             lower = per_trig.max(axis=0)
             upper = np.minimum(per_trig.sum(axis=0), 1.0)
             bad = mask & ((comb < lower - tol) | (comb > upper + tol))
-            print(f"  [{eff_type}] max_i eff_i <= OR <= min(1, sum_i eff_i): "
-                  f"{'OK' if not bad.any() else f'VIOLATED in {int(bad.sum())} events'}")
-            if mask.any():
-                gain = (comb - lower)[mask]
-                print(f"  [{eff_type}] gain of OR over best single trigger: mean = {gain.mean():.4f}, max = {gain.max():.4f}")
-            print(f"  [{eff_type}] leptons where a higher-threshold leg was lowered to the lower one (nesting): {n_adjusted[eff_type]}")
+            if bad.any():
+                warnings.warn(
+                    f"trigger SF ({eff_type}): OR efficiency outside [max_i eff_i, min(1, sum_i eff_i)] "
+                    f"for {int(bad.sum())} events: check the trigger OR calculation"
+                )

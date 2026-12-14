@@ -152,6 +152,11 @@ if __name__ == "__main__":
         save(out, f"{savepath}.coffea")
     elif args.output_format == "root":
         write_root(out, savepath, args)
-    # overview of the applied corrections, next to the output file
-    from analysis.corrections.summary import write_corrections_summary
-    write_corrections_summary(out, savepath)
+    # overview of the applied corrections: one summary for the whole year, next to the outputs of the year
+    # (<output_path>/../<year>_corrections.txt, on EOS with --eos), instead of one per job
+    from analysis.corrections.summary import write_year_corrections_summary
+    try:
+        write_year_corrections_summary(out, args.output_path)
+    except OSError as err:
+        # the job output is already saved: a failing summary must not fail the job
+        print(f"WARNING: corrections summary not updated: {err}")

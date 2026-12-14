@@ -9,9 +9,16 @@ chunks and files), and write_corrections_summary(output, path) writes
     <path>_corrections.json  all entries
 To add another correction to the overview, call add_summary_entries in that correction with its own entries
 (dicts; "label" and "status" are shown on the first line, all other keys below it).
+
+One summary per year: every job calls write_year_corrections_summary(output, output_path), which merges the entries
+(without the dataset) of all jobs of the year into <root>/outputs/<workflow>/<year>/<year>_corrections.txt and .json,
+next to the outputs of the year (on EOS with --eos). runner.py --submit starts a new summary for each run of a year.
 """
 import json
 from collections import defaultdict
+import hashlib
+import os
+from pathlib import Path
 
 
 def add_summary_entries(weights, correction, entries):
@@ -56,8 +63,7 @@ def _format_value(value, indent):
 def write_corrections_summary(output, path):
     """Write <path>_corrections.txt and <path>_corrections.json from output["corrections_summary"]."""
     entries = [json.loads(entry) for entry in sorted(output.get("corrections_summary", set()))]
-    with open(f"{path}_corrections.json", "w") as f:
-        json.dump(entries, f, indent=2, sort_keys=True)
+    _atomic_write(f"{path}_corrections.json", json.dumps(entries, indent=2, sort_keys=True))
 
     grouped = defaultdict(list)
     for entry in entries:
@@ -69,7 +75,7 @@ def write_corrections_summary(output, path):
     if not entries:
         lines.append("No corrections added an entry to the summary.")
     for (correction, year, dataset), group in sorted(grouped.items()):
-        lines.append(f"[{correction} correction]  year: {year}  dataset: {dataset}")
+        lines.append(f"[{correction} correction]  year: {year}" + (f"  dataset: {dataset}" if dataset else ""))
         for entry in group:
             if "label" in entry:
                 label = entry.pop("label")
@@ -81,6 +87,61 @@ def write_corrections_summary(output, path):
             lines.append(f"  {label}: {status}" if label else f"  {status}")
             lines.extend(_format_value(entry, 6))
         lines.append("-" * 100)
-    with open(f"{path}_corrections.txt", "w") as f:
-        f.write("\n".join(lines) + "\n")
+    _atomic_write(f"{path}_corrections.txt", "\n".join(lines) + "\n")
     print(f"Corrections summary written to {path}_corrections.txt and {path}_corrections.json")
+
+
+def _atomic_write(path, text):
+    """Write via a temporary file + rename, so that nobody (e.g. another job) ever reads a half-written file."""
+    path = Path(path)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def year_summary_dir(output_path):
+    """Output directory of the whole year: the job output_path is <root>/outputs/<workflow>/<year>/<dataset>."""
+    return Path(output_path).parent
+
+
+def reset_year_corrections_summary(year_dir):
+    """Start a new corrections summary for a run of a year: forget the entries that earlier runs left in year_dir."""
+    parts_dir = Path(year_dir) / ".corrections_summary"
+    if parts_dir.is_dir():
+        for part in parts_dir.glob("*.json"):
+            part.unlink(missing_ok=True)
+
+
+def write_year_corrections_summary(output, output_path):
+    """
+    Add the corrections of one job to the corrections summary of its year, next to the outputs of the year
+    (<root>/outputs/<workflow>/<year>/, on EOS with --eos):
+        <year>_corrections.txt    readable overview
+        <year>_corrections.json   all entries
+    The dataset is left out of the entries, so all jobs of a year give the same entries (or a few variants, e.g.
+    data and MC), and the summary has the same size for 1 or 1000 jobs. Each distinct set of entries is stored once
+    in .corrections_summary/<hash>.json, and every job rebuilds the overview from all of them: jobs running in
+    parallel need no coordination, the overview of the last job contains everything.
+    """
+    year_dir = year_summary_dir(output_path)
+    parts_dir = year_dir / ".corrections_summary"
+    parts_dir.mkdir(parents=True, exist_ok=True)
+
+    entries = set()
+    for entry in output.get("corrections_summary", set()):
+        entry = json.loads(entry)
+        entry.pop("dataset", None)
+        entries.add(json.dumps(entry, sort_keys=True, default=str))
+    payload = json.dumps(sorted(entries), indent=1)
+    part = parts_dir / f"{hashlib.sha1(payload.encode()).hexdigest()[:16]}.json"
+    if not part.exists():
+        _atomic_write(part, payload)
+
+    merged = set()
+    for part in parts_dir.glob("*.json"):
+        try:
+            merged.update(json.loads(part.read_text()))
+        except (OSError, ValueError):
+            continue  # removed or replaced meanwhile by another job
+    write_corrections_summary({"corrections_summary": merged}, str(year_dir / year_dir.name))
+
