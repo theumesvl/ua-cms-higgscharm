@@ -90,10 +90,19 @@ class ElectronWeights:
     }
 
     def add_promptMVA_weights(self, id_wp, promptMVA_wp):
-        """Nuisance CMS_eff_e_promptMVA_<year>. Run-3 nanoAODv12 eras 2022-2023 only."""
-        if self.nano_version != "12":
-            raise ValueError(f"electron promptMVA SFs exist for nanoAODv12 (2022-2023) only, got v{self.nano_version}")
-        nominal_weights = self.get_promptMVA_weights_run3("sf", id_wp, promptMVA_wp)
+        """Nuisance CMS_eff_e_promptMVA_<year>. Run-3 nanoAODv12 eras 2022-2023 and nanoAODv15 era 2024 only."""
+        if self.nano_version == "12":
+            nominal_weights = self.get_promptMVA_weights_run3("sf", id_wp, promptMVA_wp)
+        elif self.nano_version == "9":
+            raise ValueError(
+                f"No scale factors provided for nano version '{nano_version} / run 2' for promptMVA working points."
+            )
+        elif self.nano_version == "15" and self.year == "2024":
+            nominal_weights = self.get_promptMVA_weights_run3("sf", id_wp, promptMVA_wp)
+        else:
+            raise ValueError(
+                f"No scale factors provided for year {self.year} with nano version '{nano_version}' for promptMVA working points, only for nano version 12 (2022-2023) and 15 (2024)."
+            )
         if self.shift is None:
             self.weights.add(
                 name=f"CMS_eff_e_promptMVA_{self.year[:4]}",
@@ -130,6 +139,7 @@ class ElectronWeights:
             "2022preEE": "2022Re-recoBCD",
             "2023preBPix": "2023PromptC",
             "2023postBPix": "2023PromptD",
+            "2024": "2024PromptCDE+Re-recoFGHI",
         }
         return unflat_sf(
             self.cset_promptMVA["Electron-ID-SF"].evaluate(
@@ -221,6 +231,7 @@ class ElectronWeights:
             "2022preEE": "2022Re-recoBCD",
             "2023preBPix": "2023PromptC",
             "2023postBPix": "2023PromptD",
+            "2024": "2024",
         }
         cset_args = [
             year_map.get(self.year, self.year),
