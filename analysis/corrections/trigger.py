@@ -98,7 +98,7 @@ DEN_NAMES = {
             },
         },
         "15": {
-            "tight_HWW": {"tight_HWW": {"tight_HWW": None, "": "CutBasedIdTight_and_PFIsoTight"}},
+            "tight_HWW": {"tight_HWW": {"tight_HWW": HWW_FILES_ONLY, "": "CutBasedIdTight_and_PFIsoTight"}},
             "tight": {
                 "tight_HWW": {"tight_HWW": None, "": "CutBasedIdTight_and_PFIsoTight"},
                 "tight": {"tight_HWW": None, "": "CutBasedIdTight_and_PFIsoTight"},
