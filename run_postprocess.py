@@ -28,7 +28,7 @@ from analysis.postprocess.utils import (clear_output_directory,
                                         print_header, setup_logger)
 from analysis.workflows.config import WorkflowConfigBuilder
 
-OUTPUT_DIR = Path.cwd() / "outputs"
+OUTPUT_DIR = Path("/eos/home-i00/t/tvanlaer/ua-cms-higgscharm/outputs")
 
 
 def parse_arguments():

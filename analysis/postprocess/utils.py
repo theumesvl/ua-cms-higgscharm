@@ -151,7 +151,7 @@ def merge_parquet_files(input_files, output_file):
         if era_b is None and md.get(b"era"):
             era_b = md[b"era"]
 
-    merged = pa.concat_tables(tables, promote_options="default")
+    merged = pa.concat_tables(tables)
     new_md = dict(merged.schema.metadata or {})
     if have_sumw:
         new_md[b"sumw"] = str(total_sumw).encode()
