@@ -44,8 +44,10 @@ def object_corrector_manager(events, year, corrections_config):
         # inputs, before the muon/electron scale corrections, so every shift pass below inherits Muon/Electron.tthMVA.
         if "tthMVA" in objcorr_config:
             if year not in TTHMVA_YEARS:
-                raise ValueError(f"tthMVA requested for {year}; the retrained model is defined for {TTHMVA_YEARS} only")
-            add_tthmva_scores(events, year)
+                print(f"tthMVA correction requested for {year}; the retrained model is defined for {TTHMVA_YEARS} only. Continuing with mvaTTH for Run 2 or promptMVA for 2024 and higher.")
+            else:
+                print("Adding tthMVA correction to muon and electron object in NanoAOD.")           
+                add_tthmva_scores(events, year)
         # apply jet energy scale and smearing corrections
         if "jet" in objcorr_config:
             shifts = apply_jerc_corrections(
@@ -130,8 +132,19 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, category, shift):
     }
     apply_lepton_triggerSF = False
     triggerSF_particles = [] # list of all particles/objects for which to apply trigger SFs
+    # add tthMVA retrained correction info to correction summary
+        # tthMVA is an object-level correction (scores added in object_corrector_manager),
+        # but the corrections summary lives on the weights container, so record it here.
+    objcorr_config = workflow_config.corrections_config.get("object") or []
+    if "tthMVA" in objcorr_config:
+        if year in TTHMVA_YEARS:
+            add_summary_entries(weights_container, "tthMVA", [{"status": "applied"}])
+        else:
+            add_summary_entries(weights_container, "tthMVA", [{
+                "status": "not applied - tthMVA only retrained for 2022-2023. "
+                          "For Run 2 years just mvaTTH used, and promptMVA for 2024 and beyond."
+            }])
     # add weights
-    print("adding weights")
     if hasattr(pruned_ev, "genWeight"):
         if weights_config["genWeight"]:
             weights_container.add("genweight", pruned_ev.genWeight)
@@ -299,7 +312,6 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, category, shift):
             print("No trigger flags listed under event_weights: trigger in the workflow config: no trigger SFs applied.")
             add_summary_entries(weights_container, "trigger", [{"status": "not applied (no trigger flags listed under event_weights: trigger: flags)"}])
         else:
-            print("Trying to get trigger corrections.")
             trigger_weights = TriggerWeights(
                 events=pruned_ev,
                 year=year,

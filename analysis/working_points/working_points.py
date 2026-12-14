@@ -145,13 +145,30 @@ class WorkingPoints:
     # `tthMVA` object correction (analysis/leptonmva/tth.py); raises AttributeError if that was not enabled.
     # -----------------------------------------------------------------
     def muon_promptMVA(self, events, year, wp):
-        wps = {"tight_HWW": events.Muon.tthMVA > 0.67}
+        mu = events.Muon
+        if year in ['2016preVFP', '2016postVFP', '2017', '2018']:
+            tthMVAuppercut = mu.mvaTTH > 0.67 # this value to use as a cut is not verified
+        elif year in ['2022preEE', '2022postEE', '2023preBPix', '2023postBPix']:
+            tthMVAuppercut = mu.tthMVA > 0.67
+        else:  
+            tthMVAuppercut = mu.promptMVA > 0.67
+            
+        wps = {"tight_HWW": (tthMVAuppercut)}
         if wp not in wps:
             raise ValueError(f"Invalid muon promptMVA working point {wp}. Please specify {list(wps.keys())}")
         return wps[wp]
 
     def electron_promptMVA(self, events, year, wp):
         ele = events.Electron
+        if year in ['2016preVFP', '2016postVFP', '2017', '2018']:
+            tthMVAuppercut = (ele.mvaTTH > 0.9) # this value to use as a cut is not verified
+            tthMVAlowercut = (ele.mvaTTH > 0.35) # this value to use as a cut is not verified
+        elif year in ['2022preEE', '2022postEE', '2023preBPix', '2023postBPix']:
+            tthMVAuppercut = (ele.tthMVA > 0.9)
+            tthMVAlowercut = (ele.tthMVA > 0.35)
+        else:
+            tthMVAuppercut = (ele.promptMVA > 0.9) # this value to use as a cut is not verified
+            tthMVAlowercut = (ele.promptMVA > 0.35) # this value to use as a cut is not verified
         barrel = np.abs(ele.eta) <= 1.479
         ip = (
             ((barrel & (np.abs(ele.dxy) < 0.05)) | (~barrel & (np.abs(ele.dxy) < 0.1)))
@@ -159,8 +176,8 @@ class WorkingPoints:
             & (ele.convVeto == True)
         )
         wps = {
-            "ttHMVA_Run3": (ele.tthMVA > 0.9) & ip,
-            "ttHMVA_HWW": (((ele.pt <= 20) & (ele.tthMVA > 0.35)) | ((ele.pt > 20) & (ele.tthMVA > 0.9))) & ip,
+            "ttHMVA_Run3": (tthMVAuppercut) & ip,
+            "ttHMVA_HWW": (((ele.pt <= 20) & (tthMVAlowercut)) | ((ele.pt > 20) & (tthMVAuppercut))) & ip,
         }
         if wp not in wps:
             raise ValueError(f"Invalid electron promptMVA working point {wp}. Please specify {list(wps.keys())}")
