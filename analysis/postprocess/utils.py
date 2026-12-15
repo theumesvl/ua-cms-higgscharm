@@ -191,12 +191,49 @@ def accumulate_metadata(grouped_outputs, sample):
     return {k: accumulate(v) for k, v in grouped_metadata.items()}
 
 
-def accumulate_histograms(grouped_outputs, sample):
+def accumulate_histograms(grouped_outputs, sample, workflow_config=None):
+    """Sum the per-job histograms of a sample.
+
+    Plot-mode jobs only write "histograms" once an event passes a category, so a
+    job (or a whole sample, e.g. low-mass DY in a top CR) with zero selected
+    events has none. Those jobs contribute nothing to the histograms (their sumw
+    still counts via the metadata); a sample with no histograms at all gets the
+    workflow's empty histograms so it stacks as zero.
+    """
     grouped_histograms = []
+    empty_jobs = 0
     for fname in grouped_outputs[sample]:
         output = load(fname)
-        if output:
+        if not output:
+            continue
+        if "histograms" in output:
             grouped_histograms.append(output["histograms"])
+        else:
+            empty_jobs += 1
+    if empty_jobs:
+        logging.info(f"{sample}: {empty_jobs}/{len(grouped_outputs[sample])} outputs "
+                     "have no histograms (no selected events)")
+    if not grouped_histograms:
+        if workflow_config is None:
+            raise KeyError(f"{sample}: no output has histograms")
+        from analysis.histograms import HistBuilder
+        logging.info(f"{sample}: no selected events in any output, using empty histograms")
+        histograms = HistBuilder(workflow_config).build_histogram()
+        for h in histograms.values():
+            # register the "nominal" variation (zero weight) so the plotter finds it
+            # even when every sample of a process is empty
+            if "variation" not in h.axes.name:
+                continue
+            fill = {}
+            for ax in h.axes:
+                if ax.name == "variation":
+                    fill[ax.name] = "nominal"
+                elif isinstance(ax, (hist.axis.StrCategory, hist.axis.IntCategory)):
+                    fill[ax.name] = ax.value(0)
+                else:
+                    fill[ax.name] = ax.centers[0]
+            h.fill(**fill, weight=0.0)
+        return histograms
     return accumulate(grouped_histograms)
 
 

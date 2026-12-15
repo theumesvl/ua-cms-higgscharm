@@ -204,7 +204,7 @@ def save_histograms_by_sample(
     # get histograms
     missing_variables = set()
     if output_format == "coffea":
-        histograms = accumulate_histograms(grouped_outputs, sample)
+        histograms = accumulate_histograms(grouped_outputs, sample, workflow_config)
     elif output_format == "parquet":
         histograms, missing_variables = fill_histograms_from_parquets(
             year, sample, categories, workflow_config, output_dir
