@@ -180,19 +180,7 @@ EGamma1Run2024H:
   xsec: None
 Muon0Run2024I:
   era: I
-  query: Muon0/Run2024I-MINIv6NANOv15-v1/NANOAOD
-  process: Data
-  key: muon
-  xsec: None
-Muon0Run2024I:
-  era: I
   query: Muon0/Run2024I-MINIv6NANOv15_v2-v1/NANOAOD
-  process: Data
-  key: muon
-  xsec: None
-Muon1Run2024I:
-  era: I
-  query: Muon1/Run2024I-MINIv6NANOv15-v1/NANOAOD
   process: Data
   key: muon
   xsec: None
@@ -204,21 +192,9 @@ Muon1Run2024I:
   xsec: None
 MuonEGRun2024I:
   era: I
-  query: MuonEG/Run2024I-MINIv6NANOv15-v2/NANOAOD
-  process: Data
-  key: muon_electron
-  xsec: None
-MuonEGRun2024I:
-  era: I
   query: MuonEG/Run2024I-MINIv6NANOv15_v2-v2/NANOAOD
   process: Data
   key: muon_electron
-  xsec: None
-EGamma0Run2024I:
-  era: I
-  query: EGamma0/Run2024I-MINIv6NANOv15-v1/NANOAOD
-  process: Data
-  key: electron
   xsec: None
 EGamma0Run2024I:
   era: I
@@ -228,72 +204,84 @@ EGamma0Run2024I:
   xsec: None
 EGamma1Run2024I:
   era: I
-  query: EGamma1/Run2024I-MINIv6NANOv15-v1/NANOAOD
-  process: Data
-  key: electron
-  xsec: None
-EGamma1Run2024I:
-  era: I
   query: EGamma1/Run2024I-MINIv6NANOv15_v2-v1/NANOAOD
   process: Data
   key: electron
   xsec: None
-DYto2Mu:
+DYto2Mu-MLL-10to50:
+  era: mc
+  query: DYto2Mu-2Jets_Bin-MLL-10to50_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: DY+Jets
+  key: dy_nlo
+  xsec: 21190
+DYto2E-MLL-10to50:
+  era: mc
+  query: DYto2E-2Jets_Bin-MLL-10to50_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: DY+Jets
+  key: dy_nlo
+  xsec: 21140
+DYto2Tau-MLL-10to50:
+  era: mc
+  query: DYto2Tau-2Jets_Bin-MLL-10to50_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: DY+Jets
+  key: dy_nlo
+  xsec: 21160
+DYto2Mu-MLL-50:
   era: mc
   query: DYto2Mu-2Jets_Bin-MLL-50_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v6/NANOAODSIM
-  process: DYJetsToLL
+  process: DY+Jets
   key: dy_nlo
-  xsec: 6662
-DYto2E:
+  xsec: 2240
+DYto2E-MLL-50:
   era: mc
   query: DYto2E-2Jets_Bin-MLL-50_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v4/NANOAODSIM
-  process: DYJetsToLL
+  process: DY+Jets
   key: dy_nlo
-  xsec: 6639
-DYto2Tau:
+  xsec: 2244
+DYto2Tau-MLL-50:
   era: mc
   query: DYto2Tau-2Jets_Bin-MLL-50_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v7/NANOAODSIM
-  process: DYJetsToLL
+  process: DY+Jets
   key: dy_nlo
-  xsec: null
+  xsec: 2219
 TTto2L2Nu:
   era: mc
   query: TTto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v3/NANOAODSIM
   process: tt
-  key:
-    - tt
-    - tt_semileptonic
-  xsec: 97.78
+  key: tt
+  xsec: 98.578
 TTto4Q:
   era: mc
   query: TTto4Q_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
   process: tt
   key: tt
-  xsec: 418.61
+  xsec: 418.574
 TTtoLNu2Q:
   era: mc
   query: TTtoLNu2Q_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
   process: tt
-  key: tt
-  xsec: 404.63
+  key:
+    - tt
+    - tt_semileptonic
+  xsec: 406.263
 TWminusto2L2Nu:
   era: mc
   query: TWminusto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
   process: Single Top
   key: singletop
-  xsec: 4.66
+  xsec: 4.691
 TWminusto4Q:
   era: mc
   query: TWminusto4Q_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
   process: Single Top
   key: singletop
-  xsec: 19.98
+  xsec: 19.918
 TWminustoLNu2Q:
   era: mc
   query: TWminustoLNu2Q_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
   process: Single Top
   key: singletop
-  xsec: 19.31
+  xsec: 19.332
 TbarBQto2Q:
   era: mc
   query: TbarBQto2Q-t-channel-4FS_TuneCP5_13p6TeV_powheg-madspin-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
@@ -311,19 +299,19 @@ TbarWplusto2L2Nu:
   query: TbarWplusto2L2Nu_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
   process: Single Top
   key: singletop
-  xsec: 4.66
+  xsec: 4.691
 TbarWplusto4Q:
   era: mc
   query: TbarWplusto4Q_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
   process: Single Top
   key: singletop
-  xsec: 19.98
+  xsec: 19.918
 TbarWplustoLNu2Q:
   era: mc
   query: TbarWplustoLNu2Q_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
   process: Single Top
   key: singletop
-  xsec: 19.31
+  xsec: 19.332
 TBbarQto2Q:
   era: mc
   query: TBbarQto2Q-t-channel-4FS_TuneCP5_13p6TeV_powheg-madspin-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
@@ -339,28 +327,32 @@ TBbarQtoLNu:
 WW:
   era: mc
   query: WW_TuneCP5_13p6TeV_pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
-  process: Diboson
-  key: diboson
+  process: WW
+  key: 
+    - ww
+    - diboson
   xsec: 122.30
 WZ:
   era: mc
   query: WZ_TuneCP5_13p6TeV_pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
-  process: Diboson
-  key: diboson
+  process: WZ
+  key: 
+    - wz
+    - diboson
   xsec: 54.30
 ZZ:
   era: mc
   query: ZZ_TuneCP5_13p6TeV_pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
-  process: Diboson
+  process: ZZ
   key: 
-    - diboson
     - zz
+    - diboson
   xsec: 16.70
 WZto3LNu:
   era: mc
   query: WZto3LNu_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
   process: WZ
-  key: wz
+  key: wz-excl
   xsec: 4.924
 ZZto4L:
   era: mc
@@ -446,3 +438,207 @@ TTH_Hto2Z:
   process: H(125) 
   key: higgs
   xsec: 0.00312
+DYto2Mu-MLL-10to50:
+  era: mc
+  query: DYto2Mu-2Jets_Bin-MLL-10to50_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: DYJetsToLL
+  key: dy_nlo
+  xsec: 21190
+DYto2E-MLL-10to50:
+  era: mc
+  query: DYto2E-2Jets_Bin-MLL-10to50_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: DYJetsToLL
+  key: dy_nlo
+  xsec: 21140
+DYto2Tau-MLL-10to50:
+  era: mc
+  query: DYto2Tau-2Jets_Bin-MLL-10to50_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: DYJetsToLL
+  key: dy_nlo
+  xsec: 21160
+TbarBtoLminusNuB:
+  era: mc
+  query: TbarBtoLminusNuB-s-channel-4FS_TuneCP5_13p6TeV_amcatnlo-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: Single Top
+  key: singletop
+  xsec: 1.4812578
+TBbartoLplusNuBbar:
+  era: mc
+  query: TBbartoLplusNuBbar-s-channel-4FS_TuneCP5_13p6TeV_amcatnlo-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: Single Top
+  key: singletop
+  xsec: 2.3666148
+WtoLNu_4Jets-1J:
+  era: mc
+  query: WtoLNu-4Jets_Bin-1J_TuneCP5_13p6TeV_madgraphMLM-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: V+Jets
+  key: v+jets-wtolnu
+  xsec: 9141
+WtoLNu_4Jets-2J:
+  era: mc
+  query: WtoLNu-4Jets_Bin-2J_TuneCP5_13p6TeV_madgraphMLM-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: V+Jets
+  key: v+jets-wtolnu
+  xsec: 2931
+WtoLNu_4Jets-3J:
+  era: mc
+  query: WtoLNu-4Jets_Bin-3J_TuneCP5_13p6TeV_madgraphMLM-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: V+Jets
+  key: v+jets-wtolnu
+  xsec: 864.6
+WtoLNu_4Jets-4J:
+  era: mc
+  query: WtoLNu-4Jets_Bin-4J_TuneCP5_13p6TeV_madgraphMLM-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: V+Jets
+  key: v+jets-wtolnu
+  xsec: 417.8
+WtoENu:
+  era: mc
+  query: WtoENu-2Jets_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAOD-140X_mcRun3_2024_realistic_v26-v3/NANOAODSIM
+  process: V+Jets
+  key: v+jets
+  xsec: 68430
+WtoMuNu:
+  era: mc
+  query: WtoMuNu-2Jets_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v3/NANOAODSIM
+  process: V+Jets
+  key: v+jets
+  xsec: 68100
+WtoTauNu:
+  era: mc
+  query: WtoTauNu-2Jets_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v3/NANOAODSIM
+  process: V+Jets
+  key: v+jets
+  xsec: 68080
+WGtoLNuG:
+  era: mc
+  query: WGtoLNuG-1Jets_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: WG
+  key: wg
+  xsec: 671.5
+WGtoLNuG_PTG100:
+  era: mc
+  query: WGtoLNuG-1Jets_Bin-PTG-100_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: WG
+  key: wg-excl
+  xsec: 2.556
+WGtoLNuG_PTG200:
+  era: mc
+  query: WGtoLNuG-1Jets_Bin-PTG-200_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: WG
+  key: wg-excl
+  xsec: 0.3179
+WGtoLNuG_PTG400:
+  era: mc
+  query: WGtoLNuG-1Jets_Bin-PTG-400_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: WG
+  key: wg-excl
+  xsec: 0.02661
+WGtoLNuG_PTG600:
+  era: mc
+  query: WGtoLNuG-1Jets_Bin-PTG-600_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: WG
+  key: wg-excl
+  xsec: 0.004734
+GluGluHto2Wto2L2Nu:
+  era: mc
+  query: GluGluHto2Wto2L2Nu_Par-M-125_TuneCP5_13p6TeV_powheg-jhugen-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: ggH
+  key: gghtoww
+  xsec: 1.0825
+VBFHto2Wto2L2Nu:
+  era: mc
+  query: VBFHto2Wto2L2Nu_Par-M-125_TuneCP5_13p6TeV_powheg-jhugen-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: VBF
+  key: vbfhtoww
+  xsec: 0.09305
+WplusH_WtoLNu_Hto2Wto2L2Nu:
+  era: mc
+  query: WplusH-WtoLNu-Hto2Wto2L2Nu_Par-M-125_TuneCP5_13p6TeV_powhegMINLO-jhugen-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: WH
+  key: whtoww
+  xsec: 0.006625105011
+WplusH_Wto2Q_Hto2Wto2L2Nu:
+  era: mc
+  query: WplusH_Wto2Q_Hto2Wto2L2Nu_M-125_Par-M-125_TuneCP5_13p6TeV_powhegMINLO-jhugen-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: WH
+  key: whtoww
+  xsec: 0.01365173154
+WminusH_WtoLNu_Hto2Wto2L2Nu:
+  era: mc
+  query: WminusH-WtoLNu-Hto2Wto2L2Nu_Par-M-125_TuneCP5_13p6TeV_powhegMINLO-jhugen-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: WH
+  key: whtoww
+  xsec: 0.004231339845
+WminusH_Wto2Q_Hto2Wto2L2Nu:
+  era: mc
+  query: WminusH-Wto2Q-Hto2Wto2L2Nu_Par-M-125_TuneCP5_13p6TeV_powhegMINLO-jhugen-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: WH
+  key: whtoww
+  xsec: 0.008719124529
+ZH_Zto2L_Hto2Wto2L2Nu:
+  era: mc
+  query: ZH-Zto2L-Hto2Wto2L2Nu_Par-M-125_TuneCP5_13p6TeV_powhegMINLO-jhugen-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: ZH
+  key: zh
+  xsec: 0.02155935151
+ZH_Zto2Q_Hto2Wto2L2Nu:
+  era: mc
+  query: ZH-Zto2Q-Hto2Wto2L2Nu_Par-M-125_TuneCP5_13p6TeV_powhegMINLO-jhugen-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: ZH
+  key: zh
+  xsec: 0.02155935151
+GluGluZH_Zto2L_Hto2Wto2L2Nu:
+  era: mc
+  query: GluGluZH-Zto2L-Hto2Wto2L2Nu_Par-M-125_TuneCP5_13p6TeV_powhegMINLO-jhugen-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: ggZH
+  key: ggzh
+  xsec: 0.00309424433
+GluGluZH_Zto2Q_Hto2Wto2L2Nu:
+  era: mc
+  query: GluGluZH-Zto2Q-Hto2Wto2L2Nu_Par-M-125_TuneCP5_13p6TeV_powhegMINLO-jhugen-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: ggZH
+  key: ggzh
+  xsec: 0.00309424433
+ttHtoNonBB:
+  era: mc
+  query: TTH-HtoNon2B_Par-M-125_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: ttHnonBB
+  key: tthnonbb
+  xsec: 0.5742
+ttHtoBB:
+  era: mc
+  query: TTH-Hto2B_Par-M-125_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: ttHtoBB
+  key: tthtobb
+  xsec: 0.332585344
+GluGluHto2Tau:
+  era: mc
+  query: GluGluHto2Tau_Par-M-125_TuneCP5_13p6TeV_powhegMINNLO-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: ggH
+  key: gghto2tau
+  xsec: 2.9766912
+VBFHToTauTau:
+  era: mc
+  query: VBFH-HTo2Tau_Par-M-125_TuneCP5_13p6TeV_powheg-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: VBF
+  key: vbfhto2tau
+  xsec: 0.255872512
+WminusHTo2Tau:
+  era: mc
+  query: WminusH-Hto2TauUncorrelatedDecay_Par-M-125_TuneCP5_13p6TeV_powhegMINNLO-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: WH
+  key: whto2tau
+  xsec: 0.0356149248
+WplusHTo2Tau:
+  era: mc
+  query: WplusH-Hto2TauUncorrelatedDecay_Par-M-125_TuneCP5_13p6TeV_powhegMINNLO-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: WH
+  key: whto2tau
+  xsec: 0.0557630976
+ZHTo2Tau:
+  era: mc
+  query: ZH-Hto2TauUncorrelatedDecay_Par-M-125_TuneCP5_13p6TeV_powhegMINNLO-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v6/NANOAODSIM
+  process: ZH
+  key: zhto2tau
+  xsec: 0.0592841984
