@@ -28,7 +28,12 @@ from analysis.postprocess.utils import (clear_output_directory,
                                         print_header, setup_logger)
 from analysis.workflows.config import WorkflowConfigBuilder
 
-OUTPUT_DIR = Path.cwd() / "outputs"
+if str(Path.cwd()).startswith("/eos") or args.eos:
+    import getpass
+    user = getpass.getuser()
+    OUTPUT_DIR = Path("/eos/user", user[0], user, "higgscharm", "outputs")
+else:
+    OUTPUT_DIR = Path.cwd() / "outputs"
 
 def parse_arguments():
     parser = argparse.ArgumentParser()
@@ -54,6 +59,7 @@ def parse_arguments():
             "2022postEE",
             "2023preBPix",
             "2023postBPix",
+            "2024"
         ],
         help="Data year",
     )
