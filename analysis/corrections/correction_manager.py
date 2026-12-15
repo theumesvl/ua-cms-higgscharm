@@ -143,6 +143,7 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, category, shift):
             add_summary_entries(weights_container, "tthMVA", [{
                 "status": "not applied - tthMVA only retrained for 2022-2023. "
                           "For Run 2 years just mvaTTH used, and promptMVA for 2024 and beyond."
+                          "So, no need to apply this correction for these years."
             }])
     # add weights
     if hasattr(pruned_ev, "genWeight"):
