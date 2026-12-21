@@ -494,7 +494,7 @@ WtoLNu_4Jets-4J:
   xsec: 417.8
 WtoENu:
   era: mc
-  query: WtoENu-2Jets_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAOD-140X_mcRun3_2024_realistic_v26-v3/NANOAODSIM
+  query: WtoENu-2Jets_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v3/NANOAODSIM
   process: V+Jets
   key: v+jets
   xsec: 68430
@@ -642,3 +642,15 @@ ZHTo2Tau:
   process: ZH
   key: zhto2tau
   xsec: 0.0592841984
+HplusCharm_4FS_HToWWTo2L2Nu:
+  era: mc
+  query: HPlusC-Hto2Wto2L2Nu-4FS-MuRFScaleDynX0p50_Par-M-125_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: H+c
+  key: hc_central
+  xsec: 0.0016626
+HplusBottom_5FS_HToWWTo2L2Nu:
+  era: mc
+  query: HPlusB-Hto2Wto2L2Nu-5FS-MuRFScaleDynX0p50_Par-M-125_TuneCP5_13p6TeV_amcatnloFXFX-pythia8/RunIII2024Summer24NanoAODv15-150X_mcRun3_2024_realistic_v2-v2/NANOAODSIM
+  process: H+b
+  key: hb_central
+  xsec: 0.016972
