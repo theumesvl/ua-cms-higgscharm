@@ -25,7 +25,10 @@ def _concat(tables):
     import pyarrow as pa
     plain = [t.replace_schema_metadata(None) for t in tables]
     try:
-        return pa.concat_tables(plain, promote_options='default')
+        try:
+            return pa.concat_tables(plain, promote_options='default')
+        except TypeError:  # pyarrow < 14 (e.g. SWAN LCG_105a: 11.0): same behaviour
+            return pa.concat_tables(plain, promote=True)
     except TypeError:  # pyarrow < 14
         return pa.concat_tables(plain, promote=True)
 
