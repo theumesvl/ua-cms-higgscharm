@@ -1,4 +1,5 @@
 import glob
+import itertools
 import logging
 import os
 import pickle
@@ -11,7 +12,11 @@ import hist
 import numpy as np
 import pandas as pd
 import yaml
+from collections.abc import MutableMapping
+
+import boost_histogram as bh
 from coffea.processor import accumulate
+from coffea.processor.accumulator import iadd as coffea_iadd
 from coffea.util import load, save
 
 from analysis.filesets.utils import get_dataset_config
@@ -158,7 +163,10 @@ def merge_parquet_files(input_files, output_file):
         if era_b is None and md.get(b"era"):
             era_b = md[b"era"]
 
-    merged = pa.concat_tables(tables, promote_options="default")
+    try:
+        merged = pa.concat_tables(tables, promote_options="default")
+    except TypeError:  # pyarrow < 14 (e.g. SWAN LCG_105a: 11.0): same behaviour
+        merged = pa.concat_tables(tables, promote=True)
     new_md = dict(merged.schema.metadata or {})
     if have_sumw:
         new_md[b"sumw"] = str(total_sumw).encode()
@@ -191,63 +199,256 @@ def accumulate_metadata(grouped_outputs, sample):
     return {k: accumulate(v) for k, v in grouped_metadata.items()}
 
 
-def accumulate_histograms(grouped_outputs, sample, workflow_config=None):
-    """Sum the per-job histograms of a sample.
+# --- fast histogram summing -------------------------------------------------
+# boost-histogram's "a += b" is fast only when both histograms have identical
+# axes. Job outputs fill category axes (e.g. "variation") in a different order
+# per job, which sends every addition down a slow bin-by-bin path (~1 s per job
+# file here). When b's categories are all already in a (only the order
+# differs), we add the raw bin arrays with numpy index mapping instead.
+_CATEGORY_AXES = (bh.axis.StrCategory, bh.axis.IntCategory)
+_ADDITIVE_STORAGES = (bh.storage.Weight, bh.storage.Double, bh.storage.Int64)
+
+
+class _SlowPath(Exception):
+    pass
+
+
+def _category_index(a_axis, b_axis):
+    """Index in a_axis (flow included) of every bin of b_axis (flow included)."""
+    a_map = {a_axis.value(i): i for i in range(len(a_axis))}
+    index = []
+    for i in range(len(b_axis)):
+        j = a_map.get(b_axis.value(i))
+        if j is None:
+            raise _SlowPath  # new category: let boost-histogram grow the axis
+        index.append(j)
+    if b_axis.traits.overflow:
+        if not a_axis.traits.overflow:
+            raise _SlowPath
+        index.append(len(a_axis))
+    return np.asarray(index, dtype=np.intp)
+
+
+def hist_iadd(a, b):
+    """a += b for two histograms, fast when only the category order differs."""
+    if (a.ndim != b.ndim or a.storage_type is not b.storage_type
+            or a.storage_type not in _ADDITIVE_STORAGES):
+        a += b
+        return a
+    try:
+        index, identical = [], True
+        for a_axis, b_axis in zip(a.axes, b.axes):
+            if isinstance(a_axis, _CATEGORY_AXES) and type(a_axis) is type(b_axis):
+                ix = _category_index(a_axis, b_axis)
+                if len(ix) != a_axis.extent or np.any(ix != np.arange(len(ix))):
+                    identical = False
+            elif a_axis == b_axis:
+                ix = np.arange(b_axis.extent, dtype=np.intp)
+            else:
+                raise _SlowPath
+            index.append(ix)
+    except _SlowPath:
+        a += b
+        return a
+    if identical:
+        a += b  # identical layout: boost-histogram's fast path
+        return a
+    a_view = np.asarray(a.view(flow=True))
+    b_view = np.asarray(b.view(flow=True))
+    # axes whose bins sit elsewhere in a than in b (category order / subset)
+    moved = [
+        (axis, ix) for axis, ix in enumerate(index)
+        if not (len(ix) == a_view.shape[axis] and np.array_equal(ix, np.arange(len(ix))))
+    ]
+    fields = a_view.dtype.names or (None,)  # Weight storage: value / variance
+    for field in fields:
+        a_field = a_view if field is None else a_view[field]
+        b_field = b_view if field is None else b_view[field]
+        # add b block by block (one category bin of each moved axis at a time):
+        # plain slices, no copies of the whole array
+        for pairs in itertools.product(*[list(enumerate(ix)) for _, ix in moved]):
+            a_sel = [slice(None)] * a_view.ndim
+            b_sel = [slice(None)] * a_view.ndim
+            for (axis, _), (i_b, i_a) in zip(moved, pairs):
+                a_sel[axis] = i_a
+                b_sel[axis] = i_b
+            a_block = a_field[tuple(a_sel)]
+            a_block += b_field[tuple(b_sel)]
+    return a
+
+
+def _iadd(a, b):
+    if isinstance(a, bh.Histogram) and isinstance(b, bh.Histogram):
+        return hist_iadd(a, b)
+    if isinstance(a, MutableMapping) and isinstance(b, MutableMapping):
+        for key, value in b.items():
+            a[key] = _iadd(a[key], value) if key in a else value
+        return a
+    return coffea_iadd(a, b)
+
+
+def fast_accumulate(items, accum=None):
+    """Like coffea's accumulate, but sums histograms with hist_iadd.
+
+    Unlike coffea's version it reuses (mutates) the first item as the running
+    total, so only pass objects that are not used afterwards (e.g. just loaded).
+    """
+    for item in items:
+        if item is None:
+            continue
+        accum = item if accum is None else _iadd(accum, item)
+    return accum
+
+
+# Memory available for job outputs held in RAM at the same time while summing
+# a sample (running total + one batch of loaded files). With fast_accumulate the
+# summing is cheap and loading is GIL-bound, so bigger batches barely help
+# (TTto2L2Nu, 43 files: 23 s at 2 GB vs 27 s at 8 GB); keep it small.
+DEFAULT_MEM_BUDGET_GB = 2.0
+
+
+def histograms_nbytes(histograms) -> int:
+    """In-memory size of a {name: hist} dict (dense storage, flow bins included)."""
+    if not histograms:
+        return 0
+    total = 0
+    for h in histograms.values():
+        try:
+            total += h.view(flow=True).nbytes
+        except Exception:
+            pass
+    return total
+
+
+def _load_output(fname):
+    try:
+        return load(fname)
+    except Exception:
+        logging.exception(f"Failed to load {fname}")
+        raise
+
+
+def iter_loaded_batches(files, size_of, mem_budget_gb=DEFAULT_MEM_BUDGET_GB, nthreads=0,
+                        label=""):
+    """Load coffea files in parallel, in batches that fit in mem_budget_gb.
+
+    Histograms are dense, so every (non-empty) file of a sample has about the
+    same in-memory size whatever the number of events. That size is measured on
+    the first non-empty file(s) and fixes the batch size:
+      - small samples (n_files * size < budget): everything in one parallel
+        batch, i.e. the old load-all-then-sum way, only multi-threaded;
+      - large samples: several batches, each summed into a running total by
+        the caller, so RAM stays ~ budget.
+
+    The caller must drop its reference to a batch (e.g. batch.clear()) before
+    asking for the next one, otherwise two batches are alive at once.
+    """
+    files = list(files)
+    if not files:
+        return
+    nthreads = nthreads or min(8, os.cpu_count() or 1)
+    budget = mem_budget_gb * 1024**3
+    per_file = 0
+    batch_size = 1  # first probe: a single file
+    i = 0
+    with ThreadPoolExecutor(max_workers=nthreads) as pool:
+        while i < len(files):
+            chunk = files[i:i + batch_size]
+            i += len(chunk)
+            outputs = list(pool.map(_load_output, chunk)) if len(chunk) > 1 \
+                else [_load_output(chunk[0])]
+            if per_file == 0:
+                per_file = max((size_of(o) for o in outputs), default=0)
+                if per_file:
+                    # 25% margin (category axes can grow per job); one slot for the
+                    # running total and one for the copy accumulate() makes at start
+                    batch_size = max(1, int(budget // (1.25 * per_file)) - 2)
+                    nbatches = 1 + -(-(len(files) - i) // batch_size)
+                    logging.info(
+                        f"{label}: {len(files)} files, ~{per_file / 1024**2:.0f} MB each "
+                        f"in memory -> {nbatches} batch(es), up to {batch_size} files each"
+                    )
+                else:
+                    # empty outputs so far (tiny): probe the next ones in parallel
+                    batch_size = nthreads
+            yield outputs
+            del outputs
+
+
+def _empty_sample_histograms(sample, workflow_config):
+    from analysis.histograms import HistBuilder
+    logging.info(f"{sample}: no selected events in any output, using empty histograms")
+    histograms = HistBuilder(workflow_config).build_histogram()
+    for h in histograms.values():
+        # register the "nominal" variation (zero weight) so the plotter finds it
+        # even when every sample of a process is empty
+        if "variation" not in h.axes.name:
+            continue
+        fill = {}
+        for ax in h.axes:
+            if ax.name == "variation":
+                fill[ax.name] = "nominal"
+            elif isinstance(ax, (hist.axis.StrCategory, hist.axis.IntCategory)):
+                fill[ax.name] = ax.value(0)
+            else:
+                fill[ax.name] = ax.centers[0]
+        h.fill(**fill, weight=0.0)
+    return histograms
+
+
+def accumulate_sample_outputs(grouped_outputs, sample, workflow_config=None,
+                              mem_budget_gb=DEFAULT_MEM_BUDGET_GB, nthreads=0):
+    """Sum the per-job histograms AND metadata of a sample, reading each file once.
 
     Plot-mode jobs only write "histograms" once an event passes a category, so a
     job (or a whole sample, e.g. low-mass DY in a top CR) with zero selected
     events has none. Those jobs contribute nothing to the histograms (their sumw
     still counts via the metadata); a sample with no histograms at all gets the
     workflow's empty histograms so it stacks as zero.
+
+    Returns (histograms, metadata).
     """
-    # Sum one file at a time into a single running total instead of keeping every
-    # job's histograms in memory and summing them at the end (RAM).
+    files = grouped_outputs[sample]
     accumulated_histograms = None
+    grouped_metadata = {}
     empty_jobs = 0
-    for fname in grouped_outputs[sample]:
-        try:
-            output = load(fname)
-        except Exception:
-            logging.exception(f"Failed to load {fname}")
-            raise
-        if not output:
-            continue
-        if "histograms" in output:
-            if accumulated_histograms is None:
-                accumulated_histograms = output["histograms"]
+    batches = iter_loaded_batches(
+        files,
+        size_of=lambda o: histograms_nbytes(o.get("histograms")) if o else 0,
+        mem_budget_gb=mem_budget_gb,
+        nthreads=nthreads,
+        label=sample,
+    )
+    for outputs in batches:
+        batch_histograms = []
+        for output in outputs:
+            if not output:
+                continue
+            for meta_key, meta_val in output["metadata"].items():
+                grouped_metadata.setdefault(meta_key, []).append(meta_val)
+            if "histograms" in output:
+                batch_histograms.append(output["histograms"])
             else:
-                # adds in place into accumulated_histograms (no extra copy)
-                accumulated_histograms = accumulate(
-                    [output["histograms"]], accumulated_histograms
-                )
-        else:
-            empty_jobs += 1
-        del output
+                empty_jobs += 1
+        if batch_histograms:
+            # sums in place into accumulated_histograms (reuses the first job's dict)
+            accumulated_histograms = fast_accumulate(batch_histograms, accumulated_histograms)
+        del batch_histograms
+        outputs.clear()  # release this batch before the next one is loaded
+    metadata = {k: accumulate(v) for k, v in grouped_metadata.items()}
     if empty_jobs:
-        logging.info(f"{sample}: {empty_jobs}/{len(grouped_outputs[sample])} outputs "
+        logging.info(f"{sample}: {empty_jobs}/{len(files)} outputs "
                      "have no histograms (no selected events)")
     if accumulated_histograms is None:
         if workflow_config is None:
             raise KeyError(f"{sample}: no output has histograms")
-        from analysis.histograms import HistBuilder
-        logging.info(f"{sample}: no selected events in any output, using empty histograms")
-        histograms = HistBuilder(workflow_config).build_histogram()
-        for h in histograms.values():
-            # register the "nominal" variation (zero weight) so the plotter finds it
-            # even when every sample of a process is empty
-            if "variation" not in h.axes.name:
-                continue
-            fill = {}
-            for ax in h.axes:
-                if ax.name == "variation":
-                    fill[ax.name] = "nominal"
-                elif isinstance(ax, (hist.axis.StrCategory, hist.axis.IntCategory)):
-                    fill[ax.name] = ax.value(0)
-                else:
-                    fill[ax.name] = ax.centers[0]
-            h.fill(**fill, weight=0.0)
-        return histograms
-    return accumulated_histograms
+        accumulated_histograms = _empty_sample_histograms(sample, workflow_config)
+    return accumulated_histograms, metadata
+
+
+def accumulate_histograms(grouped_outputs, sample, workflow_config=None):
+    """Sum the per-job histograms of a sample (see accumulate_sample_outputs)."""
+    return accumulate_sample_outputs(grouped_outputs, sample, workflow_config)[0]
 
 
 def read_parquet_sumw(output_dir, sample, category):

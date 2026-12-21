@@ -3,8 +3,12 @@ import gc
 import glob
 import json
 import logging
+import os
 import subprocess
+import sys
+import time
 from collections import defaultdict
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -15,7 +19,8 @@ from coffea.util import load, save
 from analysis.filesets.utils import (get_process_sample_map,
                                      get_workflow_key_process_map)
 from analysis.postprocess.plotter import CoffeaPlotter
-from analysis.postprocess.postprocessor import (save_histograms_by_process,
+from analysis.postprocess.postprocessor import (run_parallel,
+                                                save_histograms_by_process,
                                                 save_histograms_by_sample)
 from analysis.postprocess.utils import (clear_output_directory,
                                         combine_cutflows, combine_event_tables,
@@ -28,7 +33,8 @@ from analysis.postprocess.utils import (clear_output_directory,
                                         print_header, setup_logger)
 from analysis.workflows.config import WorkflowConfigBuilder
 
-if str(Path.cwd()).startswith("/eos") or args.eos:
+# (args does not exist yet at import time: look at sys.argv)
+if str(Path.cwd()).startswith("/eos") or "--eos" in sys.argv:
     import getpass
     user = getpass.getuser()
     OUTPUT_DIR = Path("/eos/user", user[0], user, "higgscharm", "outputs")
@@ -127,7 +133,24 @@ def parse_arguments():
         "--nworkers",
         type=int,
         default=0,
-        help="Threads for parallel parquet merging (0 = min(16, ncpu))",
+        help="Threads for parallel parquet merging (0 = min(16, ncpu)) and for "
+             "loading .coffea outputs during --postprocess (0 = min(8, ncpu))",
+    )
+    parser.add_argument(
+        "--njobs",
+        type=int,
+        default=0,
+        help="Samples (and then processes) postprocessed in parallel, each in its own "
+             "process (0 = 4 for coffea outputs, 1 for parquet). RAM ~ njobs x "
+             "(mem_budget_gb + 1 GB): keep njobs <= 4 with the default budget on a 16 GB machine",
+    )
+    parser.add_argument(
+        "--mem_budget_gb",
+        type=float,
+        default=2.0,
+        help="RAM (GB) that loaded .coffea outputs may use at once during --postprocess "
+             "(default 2). Samples that fit are loaded and summed in one parallel batch; "
+             "larger ones in several batches. Keep well below the 16 GB limit",
     )
     parser.add_argument("--blind", action="store_true", help="Blind data")
     parser.add_argument(
@@ -196,6 +219,11 @@ def check_output_dir(workflow: str, year: str, output_path) -> Path:
     raise FileNotFoundError(f"Could not find outputs at {output_dir}")
 
 
+def format_duration(seconds: float) -> str:
+    minutes, seconds = divmod(seconds, 60)
+    return f"{int(minutes)}m{seconds:04.1f}s"
+
+
 def get_sample_name(filename: str, year: str) -> str:
     """return sample name from filename"""
     sample_name = Path(filename).stem
@@ -233,6 +261,7 @@ def plot_variable(variable: str, group_by, histogram_config) -> bool:
 
 if __name__ == "__main__":
     args = parse_arguments()
+    t_start = time.perf_counter()
 
     if args.eos:
         parts = OUTPUT_DIR.parts
@@ -315,21 +344,35 @@ if __name__ == "__main__":
                     ignore_missing=args.ignore_missing,
                 )
 
+        # samples (then processes) in parallel worker processes; loading threads
+        # per worker so that all workers together use ~min(8, ncpu) threads
+        njobs = args.njobs or (4 if args.output_format == "coffea" else 1)
+        nthreads = args.nworkers or max(2, min(8, os.cpu_count() or 1) // njobs)
+        # largest samples first, so the long ones do not end up running alone
+        samples = sorted(grouped_outputs, key=lambda s: len(grouped_outputs[s]), reverse=True)
+        logging.info(
+            f"Postprocessing {len(samples)} samples with {njobs} parallel job(s), "
+            f"{nthreads} loading thread(s) each, {args.mem_budget_gb} GB budget each"
+        )
+        t_samples = time.perf_counter()
         missing_variables = set()
-        for sample in grouped_outputs:
-            missing_variables |= save_histograms_by_sample(
-                grouped_outputs,
-                sample,
-                args.year,
-                output_dir,
-                categories,
-                workflow_config,
-                args.nocutflow,
-                args.output_format,
-                args.skipmerging,
-                ignore_missing=args.ignore_missing,
-            )
-            gc.collect()
+        for sample_missing in run_parallel(
+            partial(save_histograms_by_sample, grouped_outputs),
+            samples,
+            njobs,
+            year=args.year,
+            output_dir=output_dir,
+            categories=categories,
+            workflow_config=workflow_config,
+            nocutflow=args.nocutflow,
+            output_format=args.output_format,
+            skipmerging=args.skipmerging,
+            ignore_missing=args.ignore_missing,
+            mem_budget_gb=args.mem_budget_gb,
+            nthreads=nthreads,
+        ):
+            missing_variables |= sample_missing
+        logging.info(f"Samples done in {format_duration(time.perf_counter() - t_samples)}")
 
         # variables absent from (some) sample outputs are not plotted (see --plot)
         with open(output_dir / "missing_variables.json", "w") as f:
@@ -340,16 +383,20 @@ if __name__ == "__main__":
                 f"{sorted(missing_variables)}"
             )
 
-        for process in process_samples_map:
-            save_histograms_by_process(
-                process,
-                output_dir,
-                process_samples_map,
-                categories,
-                args.nocutflow,
-                args.output_format,
-            )
-            gc.collect()
+        t_processes = time.perf_counter()
+        run_parallel(
+            save_histograms_by_process,
+            list(process_samples_map),
+            njobs,
+            output_dir=output_dir,
+            process_samples_map=process_samples_map,
+            categories=categories,
+            nocutflow=args.nocutflow,
+            output_format=args.output_format,
+            mem_budget_gb=args.mem_budget_gb,
+            nthreads=nthreads,
+        )
+        logging.info(f"Processes done in {format_duration(time.perf_counter() - t_processes)}")
 
         processed_histograms = load_processed_histograms(
             args.year,
@@ -522,6 +569,7 @@ if __name__ == "__main__":
                     )
                     cutflow_eff.to_csv(category_dir / f"cutflow_eff_{category}.csv")
 
+    t_plot = time.perf_counter()
     if args.plot:
         subprocess.run("python3 analysis/postprocess/build_color_map.py", shell=True)
         if not args.postprocess:
@@ -585,3 +633,11 @@ if __name__ == "__main__":
                 f"tar -zcvf {output_dir}/{category}/{args.workflow}_{args.year}_plots.tar.gz {output_dir}/{category}/*.{args.extension}",
                 shell=True,
             )
+
+    t_end = time.perf_counter()
+    timing = f"Timing: postprocessing {format_duration(t_plot - t_start)}"
+    if args.plot:
+        timing += f", plotting {format_duration(t_end - t_plot)}"
+    timing += f", total {format_duration(t_end - t_start)}"
+    print_header("Timing")
+    logging.info(timing)

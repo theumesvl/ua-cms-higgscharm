@@ -3,6 +3,7 @@ import gc
 import yaml
 import glob
 import logging
+import multiprocessing
 import numpy as np
 import pandas as pd
 import dask.dataframe as dd
@@ -16,8 +17,13 @@ from analysis.postprocess.utils import (
     get_variations_keys,
     find_kin_and_axis,
     get_lumi_weight,
+    DEFAULT_MEM_BUDGET_GB,
     accumulate_histograms,
     accumulate_metadata,
+    accumulate_sample_outputs,
+    fast_accumulate,
+    histograms_nbytes,
+    iter_loaded_batches,
     save_cutflows,
     accumulate_and_save_cutflows,
 )
@@ -198,14 +204,21 @@ def save_histograms_by_sample(
     output_format,
     skipmerging,
     ignore_missing=False,
+    mem_budget_gb=DEFAULT_MEM_BUDGET_GB,
+    nthreads=0,
 ):
     """Accumulate, scale, and save histograms for a single sample"""
     print_header(f"Processing {sample} outputs")
 
     # get histograms
     missing_variables = set()
+    metadata = None
     if output_format == "coffea":
-        histograms = accumulate_histograms(grouped_outputs, sample, workflow_config)
+        # one pass over the job files: histograms and metadata together
+        histograms, metadata = accumulate_sample_outputs(
+            grouped_outputs, sample, workflow_config,
+            mem_budget_gb=mem_budget_gb, nthreads=nthreads,
+        )
     elif output_format == "parquet":
         histograms, missing_variables = fill_histograms_from_parquets(
             year, sample, categories, workflow_config, output_dir
@@ -216,7 +229,8 @@ def save_histograms_by_sample(
     # accumulate metadata (still used for cutflows) and compute lumi weight.
     # The weight's sumw now comes from the parquet metadata (see get_lumi_weight),
     # not metadata["sumw"], so a missing per-job .coffea no longer breaks it.
-    metadata = accumulate_metadata(grouped_outputs, sample)
+    if metadata is None:
+        metadata = accumulate_metadata(grouped_outputs, sample)
     weight = get_lumi_weight(
         year, sample, output_dir, categories, ignore_missing,
         metadata_sumw=metadata.get("sumw"),
@@ -245,26 +259,30 @@ def save_histograms_by_process(
     categories: list,
     nocutflow: bool,
     output_format: str,
+    mem_budget_gb: float = DEFAULT_MEM_BUDGET_GB,
+    nthreads: int = 0,
 ):
     """Accumulate and save all outputs for a given physics process."""
     print_header(f"Processing {process} outputs")
 
     # accumulate and save all histograms into a single dictionary
-    # (one sample file in memory at a time, summed into a running total)
+    # (sample files loaded in parallel batches that fit in mem_budget_gb,
+    #  each batch summed into a running total)
     logging.info(f"Accumulating histograms for process {process}")
-    accumulated_histograms = None
+    sample_files = []
     for sample in process_samples_map[process]:
         sample_file = Path(output_dir) / f"{sample}.coffea"
         if not sample_file.exists():
             logging.warning(f"Sample histogram file not found for {sample}: {sample_file}")
             continue
-        sample_histograms = load(sample_file)
-        if accumulated_histograms is None:
-            accumulated_histograms = sample_histograms
-        else:
-            accumulated_histograms = accumulate([sample_histograms], accumulated_histograms)
-        del sample_histograms
-        gc.collect()
+        sample_files.append(sample_file)
+    accumulated_histograms = None
+    for batch in iter_loaded_batches(
+        sample_files, histograms_nbytes, mem_budget_gb=mem_budget_gb,
+        nthreads=nthreads, label=process,
+    ):
+        accumulated_histograms = fast_accumulate(batch, accumulated_histograms)
+        batch.clear()
     if accumulated_histograms is None:
         logging.warning(f"No histogram files found for process {process}")
     output_histograms = {process: accumulated_histograms}
@@ -310,3 +328,40 @@ def save_histograms_by_process(
         accumulate_and_save_cutflows(
             process, process_samples_map, output_dir, categories
         )
+
+
+# --- parallel processing of samples / processes ------------------------------
+_PARALLEL_TASK = None
+
+
+def _call_parallel_task(item):
+    func, common = _PARALLEL_TASK
+    return func(item, **common)
+
+
+def run_parallel(func, items, njobs, **common):
+    """Return [func(item, **common) for item in items], with njobs > 1 run in
+    forked worker processes.
+
+    Each worker handles ONE item and then exits (maxtasksperchild=1), so the
+    memory of a sample is given back to the OS before the next one starts:
+    peak RAM is about njobs x (mem_budget_gb + ~1 GB) plus the parent.
+    func and common are inherited through fork, not pickled; items and the
+    return values are pickled, so keep them small. Results come back in
+    completion order.
+    """
+    items = list(items)
+    if njobs <= 1 or len(items) <= 1:
+        results = []
+        for item in items:
+            results.append(func(item, **common))
+            gc.collect()
+        return results
+    global _PARALLEL_TASK
+    _PARALLEL_TASK = (func, common)
+    try:
+        ctx = multiprocessing.get_context("fork")
+        with ctx.Pool(processes=min(njobs, len(items)), maxtasksperchild=1) as pool:
+            return list(pool.imap_unordered(_call_parallel_task, items, chunksize=1))
+    finally:
+        _PARALLEL_TASK = None
