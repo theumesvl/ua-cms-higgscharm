@@ -121,9 +121,19 @@ def modify_site_list(year: str, site: str, status: str) -> None:
         yaml.dump(data, f, default_flow_style=False)
 
 
+# messages that identify a genuine remote-read failure
+XROOTD_FAILURE = re.compile(
+    r"XRootD error|OSError|TimeoutError|Operation expired|\[(?:ERROR|FATAL)\]"
+)
+
+
 def extract_xrootd_errors(error_files: list) -> set:
     """
     Extract xrootd URLs from a list of Condor error log files.
+
+    coffea names the input file ("WorkItem(... filename='root://...')") for every
+    processing failure, so those lines only count if the log also shows a genuine
+    xrootd failure. Otherwise an analysis bug would blacklist healthy sites.
 
     Parameters:
     -----------
@@ -137,6 +147,10 @@ def extract_xrootd_errors(error_files: list) -> set:
     for error_file in error_files:
         with open(error_file, "r") as f:
             err_content = f.read()
+        if not XROOTD_FAILURE.search(err_content):
+            err_content = "\n".join(
+                line for line in err_content.splitlines() if "WorkItem(" not in line
+            )
         xrootd_matches = re.findall(r"root://[a-zA-Z0-9\-.]+(?:[:]\d+)?", err_content)
         xrootd_errs.update(xrootd_matches)
     return xrootd_errs
@@ -160,7 +174,7 @@ def fileset_checker(samples: list, year: str):
         print("\nBuilding input filesets for:")
         print(yaml.dump(samples, default_flow_style=False, sort_keys=False, indent=2))
         cmd = f"python3 fetch.py --year {year} --samples {' '.join(samples)}"
-        subprocess.run(cmd, shell=True)
+        subprocess.run(cmd, shell=True, check=True)
 
 
 def get_datasets_map(year: str):
