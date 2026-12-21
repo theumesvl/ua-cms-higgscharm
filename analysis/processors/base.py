@@ -10,6 +10,7 @@ from coffea.nanoevents.methods.vector import LorentzVector
 from analysis.utils import dump_lumi, update, add_cutflow
 from analysis.workflows.config import WorkflowConfigBuilder
 from analysis.histograms import HistBuilder
+from analysis.processors.trigger_diagnostics import trigger_sf_variable  # used in workflow expressions
 
 from analysis.corrections.correction_manager import (
     object_corrector_manager,
