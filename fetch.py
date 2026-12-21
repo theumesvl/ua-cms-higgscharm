@@ -59,7 +59,7 @@ if __name__ == "__main__":
         sites_file = Path.cwd() / "analysis" / "filesets" / f"{args.year}_sites.yaml"
         if not sites_file.exists():
             cmd = f"python3 analysis/filesets/build_sites.py --year {args.year}"
-            subprocess.run(cmd, shell=True)
+            subprocess.run(cmd, shell=True, check=True)
 
         samples_str = " ".join(args.samples) if args.samples else ""
         cmd = (
@@ -71,9 +71,9 @@ if __name__ == "__main__":
             f"{args.image} "
             f"python3 -m analysis.filesets.make_filesets --year {args.year} --samples {samples_str}"
         )
-        subprocess.run(cmd, shell=True)
+        subprocess.run(cmd, shell=True, check=True)
 
     if args.signal or args.onlysignal:
         # add signal samples
         signal_cmd = f"python3 -m analysis.filesets.make_signal_filesets --year {args.year} --site {args.site}"
-        subprocess.run(signal_cmd, shell=True)
+        subprocess.run(signal_cmd, shell=True, check=True)
