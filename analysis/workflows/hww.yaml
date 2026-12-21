@@ -184,6 +184,7 @@ corrections:
           - SingleEle
           - MuEle_HWW
       - apply_DZ_filter_eff: true
+      - on_missing_file: error
 histogram_config:
   axes:
     lhe_njets:
