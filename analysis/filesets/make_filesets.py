@@ -141,6 +141,12 @@ if __name__ == "__main__":
         # load and reformat generated fileset
         with open(f"dataset_discovery_{args.year}.json", "r") as f:
             dataset_discovery = json.load(f)
+        if not dataset_discovery:
+            os.remove(f"dataset_discovery_{args.year}.json")
+            raise SystemExit(
+                f"Replica query failed for {list(rucio_datasets)} (see the message above). "
+                f"If no site is available in the allowlist, check the 'black' list in {sites_file}"
+            )
 
         for dataset in dataset_discovery:
             root_files = list(dataset_discovery[dataset]["files"].keys())
@@ -175,8 +181,13 @@ if __name__ == "__main__":
 
     # save new fileset
     fileset_file = filesets_dir / f"fileset_{args.year}_nanov{nano_version}_lxplus.json"
+    # with --samples, update only those entries and keep the rest of the fileset
+    full_fileset = {}
+    if args.samples and fileset_file.exists():
+        full_fileset = json.loads(fileset_file.read_text())
+    full_fileset.update(new_dataset)
     with open(fileset_file, "w") as json_file:
-        json.dump(new_dataset, json_file, indent=4, sort_keys=True)
+        json.dump(full_fileset, json_file, indent=4, sort_keys=True)
 
     print(f"\nFileset saved to: {fileset_file}")
     print(f"Total samples: {len(new_dataset)}")
