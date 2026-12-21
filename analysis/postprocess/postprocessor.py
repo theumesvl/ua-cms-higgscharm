@@ -1,4 +1,5 @@
 import copy
+import gc
 import yaml
 import glob
 import logging
@@ -221,15 +222,18 @@ def save_histograms_by_sample(
         metadata_sumw=metadata.get("sumw"),
     )
 
-    # scale histograms by lumi-xsec weight
-    scaled_histograms = {
-        variable: histograms[variable] * weight for variable in histograms
-    }
-    save(scaled_histograms, Path(output_dir) / f"{sample}.coffea")
+    # scale histograms by lumi-xsec weight (in place, so no second copy in memory)
+    for variable in histograms:
+        histograms[variable] *= weight
+    save(histograms, Path(output_dir) / f"{sample}.coffea")
+    del histograms
+    gc.collect()
 
     # save cutflows if requested
     if not nocutflow:
         save_cutflows(metadata, categories, sample, weight, output_dir)
+    del metadata
+    gc.collect()
 
     return missing_variables
 
@@ -246,14 +250,27 @@ def save_histograms_by_process(
     print_header(f"Processing {process} outputs")
 
     # accumulate and save all histograms into a single dictionary
-    coffea_files = []
-    for sample in process_samples_map[process]:
-        coffea_files += glob.glob(f"{output_dir}/{sample}.coffea", recursive=True)
-
+    # (one sample file in memory at a time, summed into a running total)
     logging.info(f"Accumulating histograms for process {process}")
-    hist_to_accumulate = [load(f) for f in coffea_files]
-    output_histograms = {process: accumulate(hist_to_accumulate)}
+    accumulated_histograms = None
+    for sample in process_samples_map[process]:
+        sample_file = Path(output_dir) / f"{sample}.coffea"
+        if not sample_file.exists():
+            logging.warning(f"Sample histogram file not found for {sample}: {sample_file}")
+            continue
+        sample_histograms = load(sample_file)
+        if accumulated_histograms is None:
+            accumulated_histograms = sample_histograms
+        else:
+            accumulated_histograms = accumulate([sample_histograms], accumulated_histograms)
+        del sample_histograms
+        gc.collect()
+    if accumulated_histograms is None:
+        logging.warning(f"No histogram files found for process {process}")
+    output_histograms = {process: accumulated_histograms}
     save(output_histograms, Path(output_dir) / f"{process}.coffea")
+    del output_histograms, accumulated_histograms
+    gc.collect()
 
     # accumulate and save all parquets into a single parquet file
     if output_format == "parquet":

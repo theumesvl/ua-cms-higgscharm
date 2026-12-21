@@ -200,20 +200,33 @@ def accumulate_histograms(grouped_outputs, sample, workflow_config=None):
     still counts via the metadata); a sample with no histograms at all gets the
     workflow's empty histograms so it stacks as zero.
     """
-    grouped_histograms = []
+    # Sum one file at a time into a single running total instead of keeping every
+    # job's histograms in memory and summing them at the end (RAM).
+    accumulated_histograms = None
     empty_jobs = 0
     for fname in grouped_outputs[sample]:
-        output = load(fname)
+        try:
+            output = load(fname)
+        except Exception:
+            logging.exception(f"Failed to load {fname}")
+            raise
         if not output:
             continue
         if "histograms" in output:
-            grouped_histograms.append(output["histograms"])
+            if accumulated_histograms is None:
+                accumulated_histograms = output["histograms"]
+            else:
+                # adds in place into accumulated_histograms (no extra copy)
+                accumulated_histograms = accumulate(
+                    [output["histograms"]], accumulated_histograms
+                )
         else:
             empty_jobs += 1
+        del output
     if empty_jobs:
         logging.info(f"{sample}: {empty_jobs}/{len(grouped_outputs[sample])} outputs "
                      "have no histograms (no selected events)")
-    if not grouped_histograms:
+    if accumulated_histograms is None:
         if workflow_config is None:
             raise KeyError(f"{sample}: no output has histograms")
         from analysis.histograms import HistBuilder
@@ -234,7 +247,7 @@ def accumulate_histograms(grouped_outputs, sample, workflow_config=None):
                     fill[ax.name] = ax.centers[0]
             h.fill(**fill, weight=0.0)
         return histograms
-    return accumulate(grouped_histograms)
+    return accumulated_histograms
 
 
 def read_parquet_sumw(output_dir, sample, category):
