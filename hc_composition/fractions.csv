@@ -1,0 +1,161 @@
+run,sample,category,fraction
+"Run 3","4FS incl.",cc_h,0.54173
+"Run 3","4FS incl.",cc_hg,0.11708
+"Run 3","4FS incl.",cc_hgg,0.01536
+"Run 3","4FS incl.",gc_hc,0.21709
+"Run 3","4FS incl.",qc_qhc,0.09737
+"Run 3","4FS incl.",gg_hcc,0.01004
+"Run 3","4FS incl.",gg_hccg,0.00000
+"Run 3","4FS incl.",qq_hcc,0.00000
+"Run 3","4FS incl.",qg_hccq,0.00000
+"Run 3","4FS incl.",other,0.00133
+"Run 3","4FS kept",cc_h,0.76193
+"Run 3","4FS kept",cc_hg,0.15352
+"Run 3","4FS kept",cc_hgg,0.01861
+"Run 3","4FS kept",gc_hc,0.04815
+"Run 3","4FS kept",qc_qhc,0.01715
+"Run 3","4FS kept",gg_hcc,0.00014
+"Run 3","4FS kept",gg_hccg,0.00000
+"Run 3","4FS kept",qq_hcc,0.00000
+"Run 3","4FS kept",qg_hccq,0.00000
+"Run 3","4FS kept",other,0.00049
+"Run 3","3FS incl.",cc_h,0.00000
+"Run 3","3FS incl.",cc_hg,0.00000
+"Run 3","3FS incl.",cc_hgg,0.00000
+"Run 3","3FS incl.",gc_hc,0.00000
+"Run 3","3FS incl.",qc_qhc,0.00000
+"Run 3","3FS incl.",gg_hcc,0.78802
+"Run 3","3FS incl.",gg_hccg,0.19447
+"Run 3","3FS incl.",qq_hcc,0.00012
+"Run 3","3FS incl.",qg_hccq,0.01739
+"Run 3","3FS incl.",other,0.00000
+"Run 3","3FS kept",cc_h,0.00000
+"Run 3","3FS kept",cc_hg,0.00000
+"Run 3","3FS kept",cc_hgg,0.00000
+"Run 3","3FS kept",gc_hc,0.00000
+"Run 3","3FS kept",qc_qhc,0.00000
+"Run 3","3FS kept",gg_hcc,0.76259
+"Run 3","3FS kept",gg_hccg,0.21815
+"Run 3","3FS kept",qq_hcc,0.00022
+"Run 3","3FS kept",qg_hccq,0.01904
+"Run 3","3FS kept",other,0.00000
+"Run 3","stitched",cc_h,0.43762
+"Run 3","stitched",cc_hg,0.08818
+"Run 3","stitched",cc_hgg,0.01069
+"Run 3","stitched",gc_hc,0.02766
+"Run 3","stitched",qc_qhc,0.00985
+"Run 3","stitched",gg_hcc,0.32467
+"Run 3","stitched",gg_hccg,0.09285
+"Run 3","stitched",qq_hcc,0.00009
+"Run 3","stitched",qg_hccq,0.00811
+"Run 3","stitched",other,0.00028
+"Run 3","from 4FS",cc_h,0.43762
+"Run 3","from 4FS",cc_hg,0.08818
+"Run 3","from 4FS",cc_hgg,0.01069
+"Run 3","from 4FS",gc_hc,0.02766
+"Run 3","from 4FS",qc_qhc,0.00985
+"Run 3","from 4FS",gg_hcc,0.00008
+"Run 3","from 4FS",gg_hccg,0.00000
+"Run 3","from 4FS",qq_hcc,0.00000
+"Run 3","from 4FS",qg_hccq,0.00000
+"Run 3","from 4FS",other,0.00028
+"Run 3","from 3FS",cc_h,0.00000
+"Run 3","from 3FS",cc_hg,0.00000
+"Run 3","from 3FS",cc_hgg,0.00000
+"Run 3","from 3FS",gc_hc,0.00000
+"Run 3","from 3FS",qc_qhc,0.00000
+"Run 3","from 3FS",gg_hcc,0.32459
+"Run 3","from 3FS",gg_hccg,0.09285
+"Run 3","from 3FS",qq_hcc,0.00009
+"Run 3","from 3FS",qg_hccq,0.00811
+"Run 3","from 3FS",other,0.00000
+"Run 2","4FS incl.",cc_h,0.49353
+"Run 2","4FS incl.",cc_hg,0.11493
+"Run 2","4FS incl.",cc_hgg,0.01902
+"Run 2","4FS incl.",gc_hc,0.23002
+"Run 2","4FS incl.",qc_qhc,0.12906
+"Run 2","4FS incl.",gg_hcc,0.01187
+"Run 2","4FS incl.",gg_hccg,0.00000
+"Run 2","4FS incl.",qq_hcc,0.00000
+"Run 2","4FS incl.",qg_hccq,0.00000
+"Run 2","4FS incl.",other,0.00156
+"Run 2","4FS kept",cc_h,0.69537
+"Run 2","4FS kept",cc_hg,0.15049
+"Run 2","4FS kept",cc_hgg,0.02348
+"Run 2","4FS kept",gc_hc,0.07792
+"Run 2","4FS kept",qc_qhc,0.05016
+"Run 2","4FS kept",gg_hcc,0.00185
+"Run 2","4FS kept",gg_hccg,0.00000
+"Run 2","4FS kept",qq_hcc,0.00000
+"Run 2","4FS kept",qg_hccq,0.00000
+"Run 2","4FS kept",other,0.00074
+"Run 2","3FS incl.",cc_h,0.00000
+"Run 2","3FS incl.",cc_hg,0.00000
+"Run 2","3FS incl.",cc_hgg,0.00000
+"Run 2","3FS incl.",gc_hc,0.00000
+"Run 2","3FS incl.",qc_qhc,0.00000
+"Run 2","3FS incl.",gg_hcc,0.79200
+"Run 2","3FS incl.",gg_hccg,0.19076
+"Run 2","3FS incl.",qq_hcc,0.00013
+"Run 2","3FS incl.",qg_hccq,0.01712
+"Run 2","3FS incl.",other,0.00000
+"Run 2","3FS kept",cc_h,0.00000
+"Run 2","3FS kept",cc_hg,0.00000
+"Run 2","3FS kept",cc_hgg,0.00000
+"Run 2","3FS kept",gc_hc,0.00000
+"Run 2","3FS kept",qc_qhc,0.00000
+"Run 2","3FS kept",gg_hcc,0.76663
+"Run 2","3FS kept",gg_hccg,0.21433
+"Run 2","3FS kept",qq_hcc,0.00022
+"Run 2","3FS kept",qg_hccq,0.01882
+"Run 2","3FS kept",other,0.00000
+"Run 2","4FS-NLO incl.",cc_h,0.69349
+"Run 2","4FS-NLO incl.",cc_hg,0.12279
+"Run 2","4FS-NLO incl.",cc_hgg,0.00000
+"Run 2","4FS-NLO incl.",gc_hc,0.18372
+"Run 2","4FS-NLO incl.",qc_qhc,0.00000
+"Run 2","4FS-NLO incl.",gg_hcc,0.00000
+"Run 2","4FS-NLO incl.",gg_hccg,0.00000
+"Run 2","4FS-NLO incl.",qq_hcc,0.00000
+"Run 2","4FS-NLO incl.",qg_hccq,0.00000
+"Run 2","4FS-NLO incl.",other,0.00000
+"Run 2","4FS-NLO kept",cc_h,0.80663
+"Run 2","4FS-NLO kept",cc_hg,0.13357
+"Run 2","4FS-NLO kept",cc_hgg,0.00000
+"Run 2","4FS-NLO kept",gc_hc,0.05979
+"Run 2","4FS-NLO kept",qc_qhc,0.00000
+"Run 2","4FS-NLO kept",gg_hcc,0.00000
+"Run 2","4FS-NLO kept",gg_hccg,0.00000
+"Run 2","4FS-NLO kept",qq_hcc,0.00000
+"Run 2","4FS-NLO kept",qg_hccq,0.00000
+"Run 2","4FS-NLO kept",other,0.00000
+"Run 2","stitched",cc_h,0.39849
+"Run 2","stitched",cc_hg,0.08624
+"Run 2","stitched",cc_hgg,0.01345
+"Run 2","stitched",gc_hc,0.04465
+"Run 2","stitched",qc_qhc,0.02875
+"Run 2","stitched",gg_hcc,0.32836
+"Run 2","stitched",gg_hccg,0.09150
+"Run 2","stitched",qq_hcc,0.00009
+"Run 2","stitched",qg_hccq,0.00803
+"Run 2","stitched",other,0.00042
+"Run 2","from 4FS",cc_h,0.39849
+"Run 2","from 4FS",cc_hg,0.08624
+"Run 2","from 4FS",cc_hgg,0.01345
+"Run 2","from 4FS",gc_hc,0.04465
+"Run 2","from 4FS",qc_qhc,0.02875
+"Run 2","from 4FS",gg_hcc,0.00106
+"Run 2","from 4FS",gg_hccg,0.00000
+"Run 2","from 4FS",qq_hcc,0.00000
+"Run 2","from 4FS",qg_hccq,0.00000
+"Run 2","from 4FS",other,0.00042
+"Run 2","from 3FS",cc_h,0.00000
+"Run 2","from 3FS",cc_hg,0.00000
+"Run 2","from 3FS",cc_hgg,0.00000
+"Run 2","from 3FS",gc_hc,0.00000
+"Run 2","from 3FS",qc_qhc,0.00000
+"Run 2","from 3FS",gg_hcc,0.32730
+"Run 2","from 3FS",gg_hccg,0.09150
+"Run 2","from 3FS",qq_hcc,0.00009
+"Run 2","from 3FS",qg_hccq,0.00803
+"Run 2","from 3FS",other,0.00000
