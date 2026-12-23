@@ -180,11 +180,12 @@ Results will be saved to the same directory as the output files.
 #### Speed and memory (postprocessing)
 `run_postprocess.py --postprocess` is built to stay under the 16 GB RAM of a SWAN session or an lxplus node:
 
-* **Parallel samples**: samples (and then processes) are postprocessed in parallel, each in its own worker process that exits after one sample, so its memory is freed before the next one starts. Set the number of workers with `--njobs` (default: 4 for coffea outputs, 1 for parquet). Peak RAM is roughly `njobs x (mem_budget_gb + 1 GB)`, so keep `--njobs 4` or lower with the default budget.
+* **Parallel samples**: samples (and then processes) are postprocessed in parallel, each in its own worker process that exits after one sample, so its memory is freed before the next one starts. Set the number of workers with `--njobs` (default: 4 for coffea outputs, 1 for parquet, never more than the CPUs of the session: a SWAN session has 4). Peak RAM is roughly `njobs x (mem_budget_gb + 1 GB)`, so keep `--njobs 4` or lower with the default budget.
 * **Memory budget per worker**: `--mem_budget_gb` (default 2) caps how much memory the loaded job outputs of one sample may use at once. A sample that fits is loaded in one parallel batch; a larger one (e.g. `TTto2L2Nu`, ~200 MB of histograms per job) is loaded in several batches, each summed into a running total. Bigger budgets barely speed things up.
 * **Loading threads**: `--nworkers` sets the threads used to load `.coffea` files (and to merge parquets). Default: about 8 threads in total, shared over the workers.
 * **Fast histogram summing**: jobs fill category axes (e.g. `variation`) in a different order, which makes boost-histogram's `+=` very slow (~1 s per job file). Histograms are now summed with numpy after matching the category order (`fast_accumulate` in `analysis/postprocess/utils.py`, ~20x faster, identical results), and each job file is read only once.
-* **Timing**: the log ends with the time spent on postprocessing, plotting and in total, e.g. `Timing: postprocessing 1m04.4s, plotting 1m55.4s, total 2m59.8s`. The sample and process steps are also timed separately.
+* **Parallel plots**: `--plot` makes the plots of one category in parallel worker processes (`--njobs`, default 4). The workers share the histograms already loaded in memory instead of copying them. For `hww_top_CR` 2022postEE (53 plots), plotting went from 1m55s to 46s. More workers than CPUs only slows it down.
+* **Timing**: the log ends with the time spent on postprocessing, plotting, the uncertainty table and in total, e.g. `Timing: postprocessing 1m04.4s, plotting 1m55.4s, total 2m59.8s`. The sample and process steps are also timed separately.
 
 Example (`hww_top_CR`, 2022postEE, 1303 job files): about 1 min of postprocessing with a peak of ~9 GB (the previous code needed ~2 s per job file, i.e. ~45 min).
 
@@ -193,6 +194,19 @@ python3 run_postprocess.py -w hww_top_CR -y 2022postEE --output_path plot --post
 ```
 
 **Parquet outputs** (`--output_format parquet`) use the same options. There, each worker holds a whole sample in a pandas DataFrame, so memory depends on the number of selected events rather than on `--mem_budget_gb`; that is why `--njobs` defaults to 1. For small selections, `--njobs 4` is safe: `hww_legacy_slim_ab_top_CR`, 2022preEE (1820 parquet shards) took 2m00s with `--njobs 4` (peak 6.7 GB) instead of 5m19s (peak 4.3 GB). For large selections, check the memory with `--njobs 2` first. On SWAN (pyarrow 11), merging parquets now falls back to `pa.concat_tables(..., promote=True)` instead of crashing on `promote_options`.
+
+#### Uncertainty overview
+To get a table of the statistical and systematic uncertainties on the yields, add `--uncertainties`. It runs alone, without `--postprocess` or `--plot`, as long as the postprocessed histograms already exist (about 6 s):
+```bash
+python3 run_postprocess.py -w hww_top_CR -y 2022postEE --output_path plot --uncertainties
+```
+It writes `uncertainties.csv` (all categories) and `uncertainties.xlsx` (one sheet per category) to the output directory, and `<category>/uncertainties_<category>.csv`. The log shows a short version, with the largest systematics on the total background. For every process, plus `Total background`, `Total signal` and `Data` (unless blinded), the columns are:
+
+* `yield`: nominal yield (luminosity and cross-section weighted), `stat` and `stat [%]`: MC statistical uncertainty, sqrt(sum w^2); Poisson for data.
+* `syst up/down [%]`: all systematics combined. `total up/down [%]`: systematics and statistics combined.
+* `<systematic> up/down [%]`: signed change of the yield under that variation.
+
+The systematics, which processes they apply to (e.g. no scale variations for tt when `combine` says `no_theory`) and the way Up/Down are combined (one- or two-sided, in quadrature) are the same as for the uncertainty band in the plots. Events are counted with a per-event histogram (one entry per event), chosen automatically; to choose one, give its variable: `--uncertainties met`. The yields are the ones the plots show, so they can differ from the cutflow tables, which are filled with different weights (in `hww_top_CR` 2022postEE, tt is 2188 here and 2344 in the cutflow; data agrees).
 
 **EOS access and the PEM passphrase**: `analysis/utils/eos_io.py` lists `/eos` folders on the EOS server through XRootD, because the FUSE mount gave stale listings on lxplus. XRootD now uses Kerberos only (`XrdSecPROTOCOL=krb5`), so it never falls back to your grid certificate and never asks for its PEM passphrase. On SWAN, where you have no Kerberos ticket for `eosuser`, the listings use the FUSE mount. If authentication fails anywhere else, the listings switch to FUSE with a warning (run `kinit` to restore the server listings). To choose explicitly, set `EOS_IO_LISTING=server` or `EOS_IO_LISTING=fuse`.
 

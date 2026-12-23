@@ -307,6 +307,22 @@ def fast_accumulate(items, accum=None):
 DEFAULT_MEM_BUDGET_GB = 2.0
 
 
+def available_cpus() -> int:
+    """CPUs this process may really use. os.cpu_count() gives the whole machine
+    (28 on a SWAN node) even when the container is limited (4 CPUs on SWAN)."""
+    try:
+        n = len(os.sched_getaffinity(0))
+    except AttributeError:
+        n = os.cpu_count() or 1
+    try:  # cgroup v2 CPU quota, e.g. "400000 100000" -> 4
+        quota, period = open("/sys/fs/cgroup/cpu.max").read().split()
+        if quota != "max":
+            n = min(n, max(1, int(quota) // int(period)))
+    except (OSError, ValueError):
+        pass
+    return n
+
+
 def histograms_nbytes(histograms) -> int:
     """In-memory size of a {name: hist} dict (dense storage, flow bins included)."""
     if not histograms:
@@ -346,7 +362,7 @@ def iter_loaded_batches(files, size_of, mem_budget_gb=DEFAULT_MEM_BUDGET_GB, nth
     files = list(files)
     if not files:
         return
-    nthreads = nthreads or min(8, os.cpu_count() or 1)
+    nthreads = nthreads or min(8, available_cpus())
     budget = mem_budget_gb * 1024**3
     per_file = 0
     batch_size = 1  # first probe: a single file

@@ -339,7 +339,7 @@ def _call_parallel_task(item):
     return func(item, **common)
 
 
-def run_parallel(func, items, njobs, **common):
+def run_parallel(func, items, njobs, fresh_workers=True, **common):
     """Return [func(item, **common) for item in items], with njobs > 1 run in
     forked worker processes.
 
@@ -348,7 +348,8 @@ def run_parallel(func, items, njobs, **common):
     peak RAM is about njobs x (mem_budget_gb + ~1 GB) plus the parent.
     func and common are inherited through fork, not pickled; items and the
     return values are pickled, so keep them small. Results come back in
-    completion order.
+    completion order. fresh_workers=False keeps the workers for several items
+    (cheaper when items need little memory of their own, e.g. plots).
     """
     items = list(items)
     if njobs <= 1 or len(items) <= 1:
@@ -361,7 +362,8 @@ def run_parallel(func, items, njobs, **common):
     _PARALLEL_TASK = (func, common)
     try:
         ctx = multiprocessing.get_context("fork")
-        with ctx.Pool(processes=min(njobs, len(items)), maxtasksperchild=1) as pool:
+        with ctx.Pool(processes=min(njobs, len(items)),
+                      maxtasksperchild=1 if fresh_workers else None) as pool:
             return list(pool.imap_unordered(_call_parallel_task, items, chunksize=1))
     finally:
         _PARALLEL_TASK = None

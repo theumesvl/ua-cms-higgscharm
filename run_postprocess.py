@@ -13,6 +13,10 @@ from pathlib import Path
 
 import pandas as pd
 import yaml
+
+import matplotlib
+
+matplotlib.use("Agg")  # plots only go to files, also from the parallel plot workers
 from coffea.processor import accumulate
 from coffea.util import load, save
 
@@ -22,7 +26,7 @@ from analysis.postprocess.plotter import CoffeaPlotter
 from analysis.postprocess.postprocessor import (run_parallel,
                                                 save_histograms_by_process,
                                                 save_histograms_by_sample)
-from analysis.postprocess.utils import (clear_output_directory,
+from analysis.postprocess.utils import (available_cpus, clear_output_directory,
                                         combine_cutflows, combine_event_tables,
                                         df_to_latex,
                                         format_cutflow_with_efficiency,
@@ -137,11 +141,23 @@ def parse_arguments():
              "loading .coffea outputs during --postprocess (0 = min(8, ncpu))",
     )
     parser.add_argument(
+        "--uncertainties",
+        nargs="?",
+        const="auto",
+        default=None,
+        metavar="VARIABLE",
+        help="Write an overview of the statistical and systematic uncertainties on the "
+             "yields (uncertainties.csv/.xlsx) from the postprocessed histograms; works "
+             "without --postprocess/--plot. Events are counted with a per-event histogram, "
+             "chosen automatically unless VARIABLE is given",
+    )
+    parser.add_argument(
         "--njobs",
         type=int,
         default=0,
         help="Samples (and then processes) postprocessed in parallel, each in its own "
-             "process (0 = 4 for coffea outputs, 1 for parquet). RAM ~ njobs x "
+             "process (0 = 4 for coffea outputs, 1 for parquet), and plots made in parallel "
+             "(0 = 4). Capped by the CPUs of the session (4 on SWAN). RAM ~ njobs x "
              "(mem_budget_gb + 1 GB): keep njobs <= 4 with the default budget on a 16 GB machine",
     )
     parser.add_argument(
@@ -346,8 +362,8 @@ if __name__ == "__main__":
 
         # samples (then processes) in parallel worker processes; loading threads
         # per worker so that all workers together use ~min(8, ncpu) threads
-        njobs = args.njobs or (4 if args.output_format == "coffea" else 1)
-        nthreads = args.nworkers or max(2, min(8, os.cpu_count() or 1) // njobs)
+        njobs = args.njobs or (min(4, available_cpus()) if args.output_format == "coffea" else 1)
+        nthreads = args.nworkers or max(2, min(8, available_cpus()) // njobs)
         # largest samples first, so the long ones do not end up running alone
         samples = sorted(grouped_outputs, key=lambda s: len(grouped_outputs[s]), reverse=True)
         logging.info(
@@ -600,6 +616,7 @@ if __name__ == "__main__":
             logging.info(
                 f"Plotting histograms by '{group_by if group_by == 'process' else group_by['name']}' for category '{category}'"
             )
+            variables_to_plot = []
             for variable in workflow_config.histogram_config.variables:
                 if variable in skip_variables:
                     logging.info(f"{variable}: not in the outputs, skipping")
@@ -618,15 +635,23 @@ if __name__ == "__main__":
                     if not proceed:
                         continue
                 if plot_variable(variable, group_by, workflow_config.histogram_config):
-                    logging.info(variable)
-                    plotter.plot_histograms(
-                        variable=variable,
-                        category=category,
-                        yratio_limits=args.yratio_limits,
-                        log=args.log,
-                        extension=args.extension,
-                        blind=args.blind,
-                    )
+                    variables_to_plot.append(variable)
+
+            def plot_one(variable, category=category):
+                logging.info(variable)
+                plotter.plot_histograms(
+                    variable=variable,
+                    category=category,
+                    yratio_limits=args.yratio_limits,
+                    log=args.log,
+                    extension=args.extension,
+                    blind=args.blind,
+                )
+
+            # one plot per variable, in parallel forked workers that share the
+            # histograms loaded above (copy-on-write, no extra memory per worker)
+            run_parallel(plot_one, variables_to_plot, args.njobs or min(4, available_cpus()),
+                         fresh_workers=False)
             if args.workflow.startswith("zplusl_"):
                 plotter.plot_fake_rate(category)
             subprocess.run(
@@ -634,10 +659,30 @@ if __name__ == "__main__":
                 shell=True,
             )
 
+    t_uncertainties = time.perf_counter()
+    if args.uncertainties:
+        from analysis.postprocess.uncertainties import (save_uncertainty_tables,
+                                                        uncertainty_tables)
+        print_header(f"Uncertainties for {args.year}")
+        tables = uncertainty_tables(
+            workflow_config,
+            args.year,
+            output_dir,
+            categories,
+            blind=args.blind,
+            variable=None if args.uncertainties == "auto" else args.uncertainties,
+        )
+        for path in save_uncertainty_tables(tables, output_dir):
+            logging.info(f"Saved {path}")
+
     t_end = time.perf_counter()
-    timing = f"Timing: postprocessing {format_duration(t_plot - t_start)}"
+    timing = []
+    if args.postprocess:
+        timing.append(f"postprocessing {format_duration(t_plot - t_start)}")
     if args.plot:
-        timing += f", plotting {format_duration(t_end - t_plot)}"
-    timing += f", total {format_duration(t_end - t_start)}"
+        timing.append(f"plotting {format_duration(t_uncertainties - t_plot)}")
+    if args.uncertainties:
+        timing.append(f"uncertainties {format_duration(t_end - t_uncertainties)}")
+    timing = "Timing: " + ", ".join(timing + [f"total {format_duration(t_end - t_start)}"])
     print_header("Timing")
     logging.info(timing)
