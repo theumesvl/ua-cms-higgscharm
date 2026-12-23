@@ -2,6 +2,7 @@
 # JME recommendations: https://cms-jerc.web.cern.ch/Recommendations/
 # taken from https://github.com/cms-btv-pog/BTVNanoCommissioning/blob/master/src/BTVNanoCommissioning/utils/correction.py
 import copy
+import warnings
 import yaml
 import contextlib
 import correctionlib
@@ -311,7 +312,7 @@ def get_corrected_jets_correctionlib(events, year):
 
     cset_jersmear_paths = JER_SMEAR_FILES
     for _jersmear_path in cset_jersmear_paths:
-        if Path(_jersmear_path).exists:
+        if Path(_jersmear_path).exists():
             cset_jersmear = correctionlib.CorrectionSet.from_file(_jersmear_path)
             break
     else:
