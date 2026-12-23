@@ -170,6 +170,19 @@ def parse_arguments():
     )
     parser.add_argument("--blind", action="store_true", help="Blind data")
     parser.add_argument(
+        "--signal_scale",
+        type=float,
+        default=10000,
+        help="--plot: factor for the H+c signal line (default 10000, 0 = no signal line)",
+    )
+    parser.add_argument(
+        "--denomUnit",
+        type=float,
+        default=1,
+        help="--plot: show variables with variable-width bins as events per <denomUnit> GeV "
+             "(default 1)",
+    )
+    parser.add_argument(
         "--mode",
         choices=["train", "run"],
         default=None,
@@ -619,6 +632,7 @@ if __name__ == "__main__":
             group_by=group_by,
             pass_axis=args.pass_axis,
         )
+        plotter.bin_unit = args.denomUnit
         for category in categories:
             logging.info(
                 f"Plotting histograms by '{group_by if group_by == 'process' else group_by['name']}' for category '{category}'"
@@ -653,6 +667,7 @@ if __name__ == "__main__":
                     log=args.log,
                     extension=args.extension,
                     blind=args.blind,
+                    signal_scale=args.signal_scale,
                 )
 
             # one plot per variable, in parallel forked workers that share the

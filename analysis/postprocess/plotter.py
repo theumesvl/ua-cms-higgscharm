@@ -38,6 +38,8 @@ class CoffeaPlotter:
         self.output_dir = output_dir
         self.group_by = group_by
         self.pass_axis = pass_axis
+        # variable-width bins are shown as events per bin_unit GeV
+        self.bin_unit = 1
 
         # get histogram config
         config_builder = WorkflowConfigBuilder(workflow=workflow)
@@ -96,7 +98,7 @@ class CoffeaPlotter:
                 empty = histogram[{"variation": sum}].project(variable)
                 empty = empty * 0
                 if isinstance(self.histogram_config.axes[variable], VariableAxis):
-                    empty = divide_by_binwidth(empty)
+                    empty = divide_by_binwidth(empty) * self.bin_unit
                 return empty
         selector = {"variation": variation}
         if "category" in histogram.axes.name:
@@ -108,7 +110,7 @@ class CoffeaPlotter:
         histogram = histogram[selector].project(variable)
         # if axis type is variable divide by bin width
         if isinstance(self.histogram_config.axes[variable], VariableAxis):
-            histogram = divide_by_binwidth(histogram)
+            histogram = divide_by_binwidth(histogram) * self.bin_unit
         return histogram
 
     def get_variations(
@@ -132,8 +134,8 @@ class CoffeaPlotter:
         histogram_down = histogram[selectordown].project(variable)
         # if axis type is variable divide by bin width
         if isinstance(self.histogram_config.axes[variable], VariableAxis):
-            histogram_up = divide_by_binwidth(histogram_up)
-            histogram_down = divide_by_binwidth(histogram_down)
+            histogram_up = divide_by_binwidth(histogram_up) * self.bin_unit
+            histogram_down = divide_by_binwidth(histogram_down) * self.bin_unit
         return histogram_up, histogram_down
 
     def collect_histograms_for_plotting(self, variable, category):
@@ -405,7 +407,7 @@ class CoffeaPlotter:
     def add_xylabels(self, variable, category, add_ratio, ax, rax):
         ylabel = "Events"
         if isinstance(self.histogram_config.axes[variable], VariableAxis):
-            ylabel += " / GeV"
+            ylabel += " / GeV" if self.bin_unit == 1 else f" / {self.bin_unit:g} GeV"
 
         xlabel = self.histogram_config.axes[variable].label
 
@@ -434,6 +436,7 @@ class CoffeaPlotter:
         add_ratio: bool = True,
         blind: bool = False,
         extension: str = "png",
+        signal_scale: float = 10000,
     ):
         if blind:
             add_ratio = False
@@ -525,14 +528,13 @@ class CoffeaPlotter:
                 ax=ax,
                 **self.style["data_hist_kwargs"],
             )
-        if True: #"signal" in self.datasets:
-            signal_scale = 10000
+        if signal_scale: # 0 = do not draw the signal line
             for signal_process, signal_histogram in histogram_info["signal"][
                 "nominal"
             ].items():
                 hep.histplot(
                     signal_histogram * signal_scale,
-                    label=f"{signal_process} x{signal_scale}",
+                    label=f"{signal_process} x{signal_scale:g}",
                     color=self.color_map[signal_process],
                     flow="none",
                     ax=ax,

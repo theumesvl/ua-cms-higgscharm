@@ -9,6 +9,7 @@ Python package for analyzing H+c events. The package uses a columnar framework t
 - [Local run](#Local-run)
 - [Submit Condor jobs](#Submit-Condor-jobs)
 - [Postprocessing](#Postprocessing)
+- [Utility notebooks](#utility-notebooks)
 
 ### Development workflow
 Please make a dedicated branch with your commits and make a PR to the main.
@@ -210,6 +211,10 @@ The systematics, which processes they apply to (e.g. no scale variations for tt 
 
 **EOS access and the PEM passphrase**: `analysis/utils/eos_io.py` lists `/eos` folders on the EOS server through XRootD, because the FUSE mount gave stale listings on lxplus. XRootD now uses Kerberos only (`XrdSecPROTOCOL=krb5`), so it never falls back to your grid certificate and never asks for its PEM passphrase. On SWAN, where you have no Kerberos ticket for `eosuser`, the listings use the FUSE mount. If authentication fails anywhere else, the listings switch to FUSE with a warning (run `kinit` to restore the server listings). To choose explicitly, set `EOS_IO_LISTING=server` or `EOS_IO_LISTING=fuse`.
 
+#### Plot options
+* `--signal_scale <factor>`: factor for the H+c signal line in the plots (default 10000; 0 = no signal line).
+* `--denomUnit <GeV>`: variables with variable-width bins are shown as events per `<GeV>` (default 1, i.e. events / GeV).
+
 #### Automated Postprocessing
 Instead of manually running `run_postprocess.py` for each workflow and year, you can use the helper script `run_full_postprocess.py` to automatically execute the postprocessing pipelines.
 
@@ -219,3 +224,91 @@ This script:
 * Runs all steps of `run_postprocess.py` depending on the workflow type.
 * Adds special configurations (e.g. `--group_by` for the $Z\rightarrow \ell\ell$ workflows and `--pass_axis` for the `zplusl_X` workflows).
 * Automatically produces plots and merged results for multi-campaign years (e.g. 2022, 2023).
+
+### Utility notebooks
+
+Notebooks in [`notebooks/utilities/`](notebooks/utilities) to inspect, check and plot the outputs of `run_postprocess.py`. They replace the loose notebooks and scripts of the older versions of the framework.
+
+| Notebook | In short |
+| --- | --- |
+| **Plots** | |
+| [`jet_flavour_plots`](#jet_flavour_plots) | Data/MC plots with the MC split into light, c and b jets |
+| [`cvsl_cvsb_2d`](#cvsl_cvsb_2d) | CvsL versus CvsB per jet flavour: heatmaps and scatter plot |
+| [`ctag_efficiency_scan`](#ctag_efficiency_scan) | c-tagging efficiency and mistag rates versus the score cut |
+| **Numbers** | |
+| [`yields_and_bins`](#yields_and_bins) | Yield per process and bin-by-bin tables, saved as CSV |
+| [`top_norm_factor`](#top_norm_factor) | Top normalisation factor from a top control region |
+| [`job_event_counts`](#job_event_counts) | Cutflow before lumi x cross section, empty jobs, effective MC entries |
+| **Checks** | |
+| [`inspect_coffea`](#inspect_coffea) | What is inside a `.coffea` file |
+| [`check_scaling`](#check_scaling) | Finds samples with a wrong normalisation |
+| [`find_outliers`](#find_outliers) | Finds extreme, NaN or infinite values (e.g. MET) |
+| **Conversion** | |
+| [`coffea_to_root`](#coffea_to_root) | Histograms to ROOT files |
+| [`sort_histogram_axes`](#sort_histogram_axes) | Copies of job files with the variations in a fixed order |
+
+To sum several years and plot them together, use [`notebooks/combine_run3_years.ipynb`](notebooks/combine_run3_years.ipynb).
+
+**How to use them**
+
+1. Run `run_postprocess.py --postprocess` for the workflow and year.
+2. Open the notebook in SWAN, change the settings in the first code cell (`WORKFLOW`, `YEAR`, `OUTPUT_PATH`, `CATEGORY`, ...) and run all cells.
+
+`YEAR` is an era (`2022postEE`) or a full year (`2022`, `2023`), for which the two eras are summed. A systematic variation that exists in only one era takes the nominal of the other era.
+
+Results are written to `<outputs>/<workflow>__<output_path>/<year>/utilities/<notebook>/`; existing outputs are never changed. The shared code is in `analysis/postprocess/notebook_tools.py`, with tests in `tests/test_notebook_tools.py`.
+
+#### jet_flavour_plots
+The usual data/MC plot with ratio and uncertainty band, with the MC split by hadron flavour instead of by process. It uses the plotter of the framework, so the style and the systematics are the same as with `--plot`. It ends with a table of the flavour composition of the MC.
+* **Settings:** `PLOTS` lists the variables for each flavour axis; `LOG`, `YRATIO_LIMITS`, `EXTENSION`, `BLIND`.
+* **Requirement:** the variable and the flavour axis are in the same entry of `histogram_config.layout` of the workflow.
+* **Output:** one plot per variable.
+
+#### cvsl_cvsb_2d
+Shows where light, c and b jets lie in the CvsL-CvsB plane in the simulation: one heatmap per flavour with a common logarithmic scale, and one scatter plot with all three.
+* **Settings:** the flavour, CvsL and CvsB axes; `PROCESSES` (all MC or a list); `N_POINTS` in the scatter plot.
+* **Output:** two PNG files.
+
+#### ctag_efficiency_scan
+Efficiency for c jets and mistag rates for light and b jets, as a function of the cut on CvsL and on CvsB, and for one working point with both cuts. Cuts are moved to the nearest bin edge.
+* **Settings:** the same axes as `cvsl_cvsb_2d`; `CVSL_MIN`, `CVSB_MIN` (the defaults are examples, not an official working point).
+* **Output:** plot and CSV of the scan.
+* **Careful:** the numbers hold for the jets in the selected events. If the selection already requires c-tagged jets (as `hww_top_CR` does), they are too high. The efficiency maps for the scale factors come from `notebooks/ctagging_efficiencies.ipynb`.
+
+#### yields_and_bins
+A table with the yield, MC statistical error, effective number of MC entries and number of variations of every process, and a bin-by-bin table (every process, total MC, data, data/MC) for each variable you choose.
+* **Settings:** `VARIABLES`.
+* **Output:** CSV files. For the systematic uncertainties on the yields, use `run_postprocess.py --uncertainties`.
+
+#### top_norm_factor
+Computes (data - other MC) / (tt + single top) with its statistical error, from the histograms and, as a cross-check, from the cutflow.
+* **Settings:** `TOP_PROCESSES`; use a top control region as `CATEGORY`.
+* **Output:** printed only. The factor is not applied anywhere, and should not be applied on top of a fit in which tt floats (`rate_params`).
+
+#### job_event_counts
+Reads the individual job files of a few samples: cutflow before the lumi x cross-section weight, jobs without selected events, and the effective number of MC entries behind the final yield.
+* **Settings:** `SAMPLES`.
+* **Careful:** for MC this cutflow is a sum of generator weights, not a raw number of events. Use the effective number of entries, (sum w)^2 / (sum w^2), to judge the MC statistics.
+
+#### inspect_coffea
+Lists the histograms, axes, binning, variations, metadata and cutflow of any `.coffea` output: a job, a sample, a process or a whole year.
+* **Settings:** `FILE`, `PROCESS`, `HISTOGRAM`.
+
+#### check_scaling
+Compares the yield in the histograms of every sample with the last step of its cutflow, and marks samples that differ by more than a factor `MAX_RATIO`. It then shows the first suspicious sample job by job.
+* **Settings:** `MAX_RATIO`; `MIN_YIELD`, below which a sample is ignored; `SAMPLE` to look at a specific sample.
+* **Note:** histograms and cutflow use slightly different weights, so differences of tens of percent are normal.
+
+#### find_outliers
+Counts values above the given thresholds, and NaN or infinite values, of one variable in NanoAOD input files, in the parquet outputs (per object shift) and in the last histogram bin.
+* **Settings:** `THRESHOLDS`; `NANO_FILES`, `NANO_BRANCH`; `PARQUET_SAMPLES`, `PARQUET_COLUMN`; `VARIABLE`.
+* **Note:** the framework adds everything above the last bin edge to the last bin, so only the NanoAOD and parquet parts give exact values. Reading NanoAOD over XRootD needs a grid proxy.
+
+#### coffea_to_root
+Writes `<process>.root` with one TH1D per `<category>_<variable>_<variation>`, reads the files back to check that they are identical, and draws one variable from them.
+* **Settings:** `VARIABLES`; `VARIATIONS` (nominal only by default); `PLOT_VARIABLE`.
+* **Note:** the inputs for combine are made by `scripts/combine/`, not by this notebook.
+
+#### sort_histogram_axes
+Writes copies of job files in which `variation` starts with `nominal` and is otherwise alphabetical, and checks that every variation keeps its contents. `run_postprocess.py` does not need this; it is for code that selects variations by index.
+* **Settings:** `SAMPLES`, `WRITE`.
