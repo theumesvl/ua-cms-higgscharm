@@ -799,14 +799,45 @@ def accumulate_and_save_cutflows(process, process_samples_map, output_dir, categ
             cutflow_df.to_csv(cutflow_csv)
 
 
+def project_histograms(histograms):
+    """Split every multi-variable histogram into one histogram per variable.
+
+    The other variables are summed over (flow bins included), which is what the
+    plotter does anyway when it draws a variable. "category" and "variation" are
+    kept. E.g. candidate_cjet (flavour x CvsL x CvsB x pt) becomes 4 small ones.
+    """
+    projected = {}
+    for key, h in (histograms or {}).items():
+        kept = [name for name in h.axes.name if name in ("category", "variation")]
+        variables = [name for name in h.axes.name if name not in kept]
+        if len(variables) <= 1:
+            projected[key] = h
+            continue
+        for variable in variables:
+            if variable not in histograms:  # a histogram of its own has priority
+                projected.setdefault(variable, h.project(variable, *kept))
+    return projected
+
+
 def load_processed_histograms(
     year: str,
     output_dir: str,
     process_samples_map: dict,
+    project: bool = True,
 ):
+    """Collect the histograms of all processes and save them in a single file.
+
+    With project=True each process is reduced to one histogram per variable right
+    after loading, so only one full process (~1 GB) is in memory at a time. The
+    full histograms stay available in <process>.coffea.
+    """
     processed_histograms = {}
     for process in process_samples_map:
-        processed_histograms.update(load(f"{output_dir}/{process}.coffea"))
+        histograms = load(f"{output_dir}/{process}.coffea")[process]
+        processed_histograms[process] = (
+            project_histograms(histograms) if project else histograms
+        )
+        del histograms
     save(processed_histograms, f"{output_dir}/{year}_processed_histograms.coffea")
     return processed_histograms
 

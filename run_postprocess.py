@@ -418,6 +418,13 @@ if __name__ == "__main__":
             args.year,
             output_dir,
             process_samples_map,
+            # one histogram per variable is enough for the standard plots; these
+            # options and workflows need the correlations between variables
+            project=(
+                group_by == "process"
+                and not args.pass_axis
+                and not args.workflow.startswith(("zplus", "zto", "ctag_eff"))
+            ),
         )
 
         for category in categories:
