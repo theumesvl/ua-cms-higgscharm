@@ -54,6 +54,7 @@ if args.get('arm'):
 if args.get('model_manifest'):
     items += ['--model_manifest', args['model_manifest']]
 if args.get('allow_diagnostic_model'): items.append('--allow_diagnostic_model')
+if args.get('store_event_weights'): items.append('--store_event_weights')
 if args.get('output_location'):
     items += ['--output_location', args['output_location']]
 open(sys.argv[2], 'wb').write(b'\0'.join(x.encode() for x in items) + b'\0')

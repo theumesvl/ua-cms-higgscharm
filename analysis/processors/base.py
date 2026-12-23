@@ -40,13 +40,14 @@ class BaseProcessor(processor.ProcessorABC):
         folds: int = 5,
         model_manifest: str = None,
         allow_diagnostic_model: bool = False,
-        arm: str = None,
+        arm: str = None, store_event_weights: bool = False,
     ):
         self.mode, self.folds, self.arm = mode, folds, arm
         self.year = year
         self.workflow = workflow
         self.output_format = output_format
         self.output_location = output_location
+        self.store_event_weights = store_event_weights
 
         config_builder = WorkflowConfigBuilder(workflow)
         self.workflow_config = config_builder.build_workflow_config()
@@ -123,6 +124,11 @@ class BaseProcessor(processor.ProcessorABC):
             self.process_shift(update(vetoed_events, collections), shift)
             for collections, shift in shifts
         )
+        if self.mode == "plot" and self.output_format == "parquet" and self.is_mc and self.output_location:
+            # plot-mode parquet: one sumw record per chunk, also for chunks that select nothing (normalisation of
+            # run_postprocess.py --output_format parquet, postprocess/utils.read_parquet_sumw)
+            from analysis.utils.parquet_writer import dump_chunk_sumw
+            dump_chunk_sumw(events_full, f"{self.workflow}__plot", self.year, self.output_location)
         # BEFORE veto and selections, once per chunk, including zero-selection chunks.
         # FULL chunk (events_full), never the stitch-masked events: F_s must count every generated event.
         stats = {"sumw": float(ak.sum(events_full.genWeight)) if self.is_mc else float(len(events_full)),
@@ -266,6 +272,9 @@ class BaseProcessor(processor.ProcessorABC):
                 )
                 if self._routeb is not None and shift is None and self.is_mc:
                     self._routeb_3fs_pdf(pruned_ev, dataset, weights_container)
+                if shift is None and self.is_mc and self.mode == "plot":
+                    # weights block of the cutflow: the selected yield with the event weights multiplied in one by one
+                    _add_weights_cutflow(output, category, weights_container)
                 # overview of the applied corrections (written next to the output file by submit.py)
                 from analysis.corrections.summary import corrections_summary_to_set
                 output.setdefault("corrections_summary", set()).update(
@@ -309,6 +318,14 @@ class BaseProcessor(processor.ProcessorABC):
             histograms = output.setdefault("histograms", deepcopy(self.histograms))
             fill_histograms(histograms, self.histogram_config, variables, category, True,
                             self.is_mc and sample not in self._alternatives, weights, shift)
+            if shift is None and self.store_event_weights and self.is_mc and sample not in self._alternatives:
+                _fill_without_each_weight(histograms, self.histogram_config, variables, category, weights)
+            if shift is None and self.output_format == "parquet" and self.output_location:
+                # plot-mode parquet: the histogram variables of the selected events with all event weights (one column per
+                # weight, weight_nominal and the weight variations); nominal pass only, no object shifts
+                from analysis.utils.parquet_writer import dump_parquet
+                dump_parquet(events, weights, dict(variables), f"{self.workflow}__plot", self.year, category,
+                             self.output_location, None)
             return
         from analysis.features.hww import compute, matrix, event_folds
         from analysis.sinks.hww import dataset_info, labels, make_templates, channel_layout, split_variables
@@ -494,3 +511,30 @@ def _dataset_matches(dataset, names):
     # strip a trailing "_<digits>" partition suffix, if present
     base = re.sub(r"_\d+$", "", dataset)
     return dataset in set(names) or base in set(names)
+
+
+def _add_weights_cutflow(output, category, weights):
+    """Weights block of the cutflow (plot mode, nominal pass, MC): after the last cut, rows "× <weight>" with the
+    selected yield after multiplying in the event weights one by one, in the order weight_manager adds them (the
+    last row is the fully weighted yield). Cheap: the weights of the selected events exist already."""
+    from analysis.utils.weight_columns import WEIGHT_ROW_PREFIX
+
+    cutflow = output["metadata"].setdefault(category, {}).setdefault("cutflow", {})
+    cumulative = None
+    for name in weights.weightStatistics:
+        factor = np.asarray(weights.partial_weight(include=[name]), dtype=np.float64)
+        cumulative = factor if cumulative is None else cumulative * factor
+        cutflow[f"{WEIGHT_ROW_PREFIX}{name}"] = float(np.sum(cumulative))
+
+
+def _fill_without_each_weight(histograms, histogram_config, variables, category, weights):
+    """--store_event_weights (plot mode): one variation no_<weight> per event weight, filled with the nominal weight
+    without that weight, so run_postprocess.py --exclude_weights <weight> can show its effect from coffea outputs."""
+    from analysis.histograms.hist_filler import fill_histogram
+    from analysis.utils.weight_columns import NO_WEIGHT_PREFIX
+
+    if not histogram_config.add_syst_axis:
+        return  # no variation axis to store them in
+    for name in weights.weightStatistics:
+        fill_histogram(histograms, histogram_config, variables, category,
+                       weights.partial_weight(exclude=[name]), f"{NO_WEIGHT_PREFIX}{name}", flow=True)

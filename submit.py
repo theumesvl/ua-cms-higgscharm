@@ -85,12 +85,14 @@ if __name__ == "__main__":
     )
     add_mode_arguments(parser)
     args = parser.parse_args()
+    from analysis.processing_modes import check_options
+    check_options(args, parser)
     from analysis.processing_modes import validate
     from analysis.workflows.config import WorkflowConfigBuilder
     validate(WorkflowConfigBuilder(args.workflow).build_workflow_config(), args.mode, args.folds,
              args.model_manifest, args.allow_diagnostic_model, year=args.year, arm=args.arm,
              workflow=args.workflow, root=getattr(args, "output_root", None))
-    args.output_format = "parquet" if args.mode == "train" else "coffea"
+    args.output_format = "parquet" if args.mode == "train" or (args.mode == "plot" and args.output_format == "parquet") else "coffea"
     if args.mode == "run" and args.allow_diagnostic_model and getattr(args, "submit", False):
         parser.error("Diagnostic models are local-test only; cannot submit them")
 
@@ -124,7 +126,7 @@ if __name__ == "__main__":
             output_format=args.output_format,
             output_location=output_location,
             mode=args.mode, folds=args.folds, model_manifest=args.model_manifest,
-            allow_diagnostic_model=args.allow_diagnostic_model, arm=args.arm,
+            allow_diagnostic_model=args.allow_diagnostic_model, arm=args.arm, store_event_weights=args.store_event_weights,
         ),
         executor=processor.futures_executor,
         # workers=2 (was 4): each worker holds a NanoAOD chunk in RAM; 4 pushed peak

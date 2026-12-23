@@ -26,6 +26,10 @@ def add_arguments(parser):
                              'then <output_root>/registered_<arm>/meta.yaml')
     parser.add_argument('--allow_diagnostic_model', action='store_true',
                         help='allow explicitly diagnostic ONNX models for local smoke tests')
+    parser.add_argument('--store_event_weights', action='store_true',
+                        help='plot mode, coffea output: also fill one histogram variation no_<weight> per event '
+                             'weight (all weights except that one), for run_postprocess.py --exclude_weights. '
+                             'Plot-mode parquet outputs always store the event weights. Not for train/run')
 
 
 def forwarded(args):
@@ -36,7 +40,15 @@ def forwarded(args):
         out += ['--model_manifest', args.model_manifest]
     if args.allow_diagnostic_model:
         out.append('--allow_diagnostic_model')
+    if getattr(args, 'store_event_weights', False):
+        out.append('--store_event_weights')
     return out
+
+
+def check_options(args, parser):
+    """Options that only apply to some modes."""
+    if getattr(args, 'store_event_weights', False) and args.mode != 'plot':
+        parser.error('--store_event_weights only applies to --mode plot')
 
 
 def validate(config, mode, folds, manifest=None, diagnostic=False, year=None, arm=None, workflow=None, root=None):

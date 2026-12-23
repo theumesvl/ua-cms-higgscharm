@@ -117,12 +117,14 @@ if __name__ == "__main__":
     )
     add_mode_arguments(parser)
     args = parser.parse_args()
+    from analysis.processing_modes import check_options
+    check_options(args, parser)
     from analysis.processing_modes import validate
     from analysis.workflows.config import WorkflowConfigBuilder
     models = validate(WorkflowConfigBuilder(args.workflow).build_workflow_config(), args.mode, args.folds,
              args.model_manifest, args.allow_diagnostic_model, year=args.year, arm=args.arm,
              workflow=args.workflow, root=getattr(args, "output_root", None))
-    args.output_format = "parquet" if args.mode == "train" else "coffea"
+    args.output_format = "parquet" if args.mode == "train" or (args.mode == "plot" and args.output_format == "parquet") else "coffea"
     if args.mode == "run" and args.allow_diagnostic_model and getattr(args, "submit", False):
         parser.error("Diagnostic models are local-test only; cannot submit them")
 

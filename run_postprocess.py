@@ -27,6 +27,8 @@ from analysis.postprocess.utils import (clear_output_directory,
                                         merge_shifted_parquets_by_sample,
                                         print_header, setup_logger)
 from analysis.workflows.config import WorkflowConfigBuilder
+from analysis.postprocess.utils import fill_weight_rows
+from analysis.utils.weight_columns import WEIGHT_ROW_PREFIX
 
 OUTPUT_DIR = Path.cwd() / "outputs"
 
@@ -146,6 +148,16 @@ def parse_arguments():
     parser.add_argument("--ignore_missing", action="store_true",
                         help="proceed with whatever job outputs exist (unfinished/failed jobs are "
                              "skipped with a warning). Partial results: NOT for final merges")
+    parser.add_argument(
+        "--include_weights", nargs="+", default=None, metavar="WEIGHT",
+        help="plot with ONLY these event weights (names as in the cutflow weight rows, e.g. genweight "
+             "CMS_pileup_2022); needs parquet outputs of plot-mode jobs (--output_format parquet)",
+    )
+    parser.add_argument(
+        "--exclude_weights", nargs="+", default=None, metavar="WEIGHT",
+        help="plot with all event weights EXCEPT these. Parquet outputs: any number of weights; coffea "
+             "outputs: one weight, from the no_<weight> histograms of jobs run with --store_event_weights",
+    )
 
     return parser.parse_args()
 
@@ -228,6 +240,8 @@ def plot_variable(variable: str, group_by, histogram_config) -> bool:
 
 if __name__ == "__main__":
     args = parse_arguments()
+    if args.include_weights and args.exclude_weights:
+        raise SystemExit("give either --include_weights or --exclude_weights, not both")
 
     if args.eos:
         parts = OUTPUT_DIR.parts
@@ -322,6 +336,8 @@ if __name__ == "__main__":
                 args.nocutflow,
                 args.output_format,
                 args.skipmerging,
+                include_weights=args.include_weights,
+                exclude_weights=args.exclude_weights,
                 ignore_missing=args.ignore_missing,
             )
             gc.collect()
@@ -365,6 +381,8 @@ if __name__ == "__main__":
                         [cutflow_df, pd.read_csv(cutflow_file, index_col=[0])], axis=1
                     )
 
+                # weights block ("× <weight>" rows): processes without a weight keep the yield of the row before it
+                cutflow_df = fill_weight_rows(cutflow_df, event_selection["categories"][category])
                 columns_to_drop = []
                 key_process_map = get_workflow_key_process_map(
                     workflow_config, args.year
@@ -381,7 +399,9 @@ if __name__ == "__main__":
                 cutflow_df["Total Background"] = total_background
 
                 cutflow_index = event_selection["categories"][category]
-                cutflow_df = cutflow_df.loc[cutflow_index]
+                cutflow_df = cutflow_df.loc[
+                    list(cutflow_index) + [row for row in cutflow_df.index if str(row).startswith(WEIGHT_ROW_PREFIX)]
+                ]
 
                 if not args.blind:
                     to_process = ["Data", "Total Background"]

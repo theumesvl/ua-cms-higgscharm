@@ -17,6 +17,7 @@ from coffea.util import load, save
 from analysis.filesets.utils import get_dataset_config
 # server-side EOS listings: the FUSE mount can serve stale empty listings (eos_io.py)
 from analysis.utils.eos_io import glob as eos_glob, isdir as eos_isdir, read_parquet as eos_read_parquet
+from analysis.utils.weight_columns import NO_WEIGHT_PREFIX, WEIGHT_ROW_PREFIX
 
 
 def setup_logger(output_dir):
@@ -78,10 +79,19 @@ def combine_event_tables(df1, df2, blind):
 
 
 def combine_cutflows(df1, df2):
+    """Sum the cutflows of two campaigns. Their weights blocks ("× <weight>" rows) can differ: a weight missing in
+    one campaign keeps the yield of the row before it there."""
     if not df1.index.equals(df2.index):
-        raise ValueError("Los índices (etiquetas de cortes) no coinciden.")
-    combined = df1.add(df2, fill_value=0)
-    return combined
+        cuts1 = [r for r in df1.index if not str(r).startswith(WEIGHT_ROW_PREFIX)]
+        cuts2 = [r for r in df2.index if not str(r).startswith(WEIGHT_ROW_PREFIX)]
+        if cuts1 != cuts2:
+            raise ValueError("The cut labels of the two cutflows do not match.")
+        index = list(df1.index) + [r for r in df2.index if r not in df1.index]
+        df1, df2 = df1.reindex(index), df2.reindex(index)
+        for df in (df1, df2):
+            mc = [c for c in df.columns if c != "Data"]
+            df[mc] = df[mc].ffill()
+    return df1.add(df2, fill_value=0)
 
 
 def format_cutflow_with_efficiency(events_df, eff_df):
@@ -105,7 +115,7 @@ def get_variations_keys(processed_histograms):
             variations.update(
                 var
                 for var in histogram_dict[feature].axes["variation"]
-                if var != "nominal"
+                if var != "nominal" and not var.startswith(NO_WEIGHT_PREFIX)  # no_<weight>: not a systematic
             )
     return sorted(
         set(
@@ -523,6 +533,13 @@ def accumulate_and_save_cutflows(process, process_samples_map, output_dir, categ
                 df_total = pd.concat([df_total, df_sample])
 
         if not df_total.empty:
+            # weights block: a sample without a weight (e.g. top_pt outside tt) keeps the yield of the row before it
+            weight_cols = [c for c in df_total.columns if str(c).startswith(WEIGHT_ROW_PREFIX)]
+            if weight_cols:
+                cut_cols = [c for c in df_total.columns if c not in weight_cols]
+                cols = cut_cols[-1:] + weight_cols
+                has_weights = df_total[weight_cols].notna().any(axis=1)
+                df_total.loc[has_weights, cols] = df_total.loc[has_weights, cols].ffill(axis=1)
             cutflow_df = pd.DataFrame(df_total.sum())
             cutflow_df.columns = [process]
             cutflow_csv = category_dir / f"cutflow_{category}_{process}.csv"
@@ -696,3 +713,70 @@ def df_to_latex(df, blind, table_title="Events"):
 \end{tabular}
 \end{table}"""
     return output
+
+
+def fill_weight_rows(cutflow_df, cuts):
+    """Weights block of the cutflow: rows "× <weight>" after the last cut, each the selected yield with the event
+    weights up to that one applied. A process without a weight (e.g. top_pt outside tt) keeps the yield of the row
+    before it; Data has no weight rows."""
+    weight_rows = [row for row in cutflow_df.index if str(row).startswith(WEIGHT_ROW_PREFIX)]
+    cuts = [cut for cut in cuts if cut in cutflow_df.index]
+    if not weight_rows or not cuts:
+        return cutflow_df
+    rows = [cuts[-1]] + weight_rows
+    mc = [column for column in cutflow_df.columns if column != "Data"]
+    cutflow_df = cutflow_df.copy()
+    cutflow_df.loc[rows, mc] = cutflow_df.loc[rows, mc].ffill()
+    return cutflow_df
+
+
+def _weight_column(name):
+    return name if name.startswith("weight_") else f"weight_{name}"
+
+
+def select_weight_columns(columns, include=None, exclude=None, sample=""):
+    """Per-weight parquet columns (weight_<name>) to multiply for --include_weights / --exclude_weights (names with
+    or without the weight_ prefix). A weight a sample does not have (e.g. top_pt outside tt) is simply absent."""
+    if include:
+        wanted = {_weight_column(name) for name in include}
+        selected = [column for column in columns if column in wanted]
+    else:
+        unwanted = {_weight_column(name) for name in (exclude or [])}
+        selected = [column for column in columns if column not in unwanted]
+    left_out = [column[len("weight_"):] for column in columns if column not in selected]
+    logging.info(f"{sample}: weights applied {[c[len('weight_'):] for c in selected]}, left out {left_out}")
+    return selected
+
+
+def select_weights_in_histograms(histograms, include=None, exclude=None, sample=""):
+    """Coffea outputs: the nominal is replaced by the stored variation no_<weight> (jobs run with
+    --store_event_weights), so only --exclude_weights with ONE weight is possible; other selections need parquet."""
+    if include or len(exclude or []) != 1:
+        raise ValueError(
+            "With coffea outputs only '--exclude_weights <one weight>' is possible (from the no_<weight> histograms "
+            "of plot jobs run with --store_event_weights). Use the parquet outputs (--output_format parquet) for "
+            "--include_weights or several weights."
+        )
+    name = exclude[0][len("weight_"):] if exclude[0].startswith("weight_") else exclude[0]
+    source = f"{NO_WEIGHT_PREFIX}{name}"
+    replaced = 0
+    for histogram in histograms.values():
+        if "variation" not in histogram.axes.name:
+            continue
+        categories = list(histogram.axes["variation"])
+        if "nominal" not in categories or source not in categories:
+            continue
+        axis = histogram.axes.name.index("variation")
+        view = histogram.view(flow=True)
+        nominal = [slice(None)] * histogram.ndim
+        without = list(nominal)
+        nominal[axis] = histogram.axes["variation"].index("nominal")
+        without[axis] = histogram.axes["variation"].index(source)
+        view[tuple(nominal)] = view[tuple(without)]
+        replaced += 1
+    if replaced:
+        logging.info(f"{sample}: nominal without the weight {name} ({source})")
+    else:
+        logging.info(f"{sample}: no {source} histograms (weight not applied to this sample, or jobs run without "
+                     "--store_event_weights): nominal unchanged")
+    return histograms

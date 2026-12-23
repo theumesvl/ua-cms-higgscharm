@@ -19,11 +19,13 @@ from analysis.postprocess.utils import (
     accumulate_metadata,
     save_cutflows,
     accumulate_and_save_cutflows,
+    select_weight_columns,
+    select_weights_in_histograms,
 )
 
 
 def fill_histograms_from_parquets(
-    year, sample, categories, workflow_config, output_dir
+    year, sample, categories, workflow_config, output_dir, include_weights=None, exclude_weights=None
 ):
     """Build and fill histograms from parquet files for a given sample"""
     dataset_config = get_dataset_config(year)
@@ -113,15 +115,23 @@ def fill_histograms_from_parquets(
         #  - legacy/plotting: per-factor weight_<syst> columns (+ full weight_<syst>Up/Down)
         #  - TRAIN slim trees: only the full weight_nominal and full weight_<syst>Up/Down
         factor_weights = [w for w in partial_weights if w in sample_df.columns]
+        weights_selected = False  # --include_weights / --exclude_weights applied
         weight_scale = 1.0
         if factor_weights:
-            nominal_weights = sample_df[factor_weights].prod(axis=1).values
+            if include_weights or exclude_weights:
+                factor_weights = select_weight_columns(factor_weights, include_weights, exclude_weights, sample)
+                weights_selected = True
+            nominal_weights = (
+                sample_df[factor_weights].prod(axis=1).values if factor_weights else np.ones(len(sample_df))
+            )
             logging.info(
                 f"weights: {[w.replace('weight_','') for w in factor_weights]}"
             )
         elif "weight_nominal" in sample_df.columns:
             nominal_weights = sample_df["weight_nominal"].values
             logging.info("weights: weight_nominal (slim layout)")
+            if include_weights or exclude_weights:
+                logging.warning(f"{sample}: no per-weight columns (train/slim layout): weight selection ignored")
             if "signed_weight_nominal" in sample_df.columns:
                 # negrw-corrected slim weights: restore the signed selected yield,
                 # same convention as scripts/mva/split_slim.py
@@ -179,7 +189,15 @@ def fill_histograms_from_parquets(
                 for variation in ["Up", "Down"]:
                     syst_name = f"{syst}{variation}"
                     if syst_name in sample_df.columns:
-                        fill_args["weights"] = sample_df[syst_name].values * weight_scale
+                        if weights_selected and "weight_nominal" in sample_df.columns:
+                            # variation relative to the full nominal, applied to the selected weights; none for a left-out weight
+                            if syst not in factor_weights:
+                                continue
+                            full = sample_df["weight_nominal"].values.astype(float)
+                            ratio = np.divide(sample_df[syst_name].values.astype(float), full, out=np.ones(len(full)), where=full != 0)
+                            fill_args["weights"] = ratio * nominal_weights
+                        else:
+                            fill_args["weights"] = sample_df[syst_name].values * weight_scale
                         fill_args["variation"] = syst_name.replace("weight_", "")
                         fill_histogram(**fill_args)
 
@@ -197,6 +215,8 @@ def save_histograms_by_sample(
     output_format,
     skipmerging,
     ignore_missing=False,
+    include_weights=None,
+    exclude_weights=None,
 ):
     """Accumulate, scale, and save histograms for a single sample"""
     print_header(f"Processing {sample} outputs")
@@ -205,9 +225,12 @@ def save_histograms_by_sample(
     missing_variables = set()
     if output_format == "coffea":
         histograms = accumulate_histograms(grouped_outputs, sample)
+        if include_weights or exclude_weights:
+            histograms = select_weights_in_histograms(histograms, include_weights, exclude_weights, sample)
     elif output_format == "parquet":
         histograms, missing_variables = fill_histograms_from_parquets(
-            year, sample, categories, workflow_config, output_dir
+            year, sample, categories, workflow_config, output_dir,
+            include_weights=include_weights, exclude_weights=exclude_weights
         )
     else:
         raise ValueError(f"Unsupported output_format: {output_format}")
