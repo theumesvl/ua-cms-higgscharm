@@ -120,6 +120,12 @@ if __name__ == "__main__":
         )
         reset_year_corrections_summary(year_dir)
 
+        # New folder <date>_<time>_summary_essential_job_info/ for this run, next to the outputs of the year, with
+        # copies of the fileset and the workflow config; the jobs write the corrections summary into it.
+        from analysis.utils.essential_job_info import save_essential_job_info
+
+        save_essential_job_info(year_dir, args.workflow, args.year)
+
     # submit (or prepare) a job for each dataset using the given arguments
     cmd = ["python3", "submit_condor.py"]
     for dataset in datasets_to_run_over:

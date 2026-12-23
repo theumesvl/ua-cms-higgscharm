@@ -173,6 +173,13 @@ if __name__ == "__main__":
     # Create the directory the job will actually save into (mode-suffixed for TRAIN/RUN).
     args.output_path = make_output_directory(args, workflow_name=job_workflow)
     args.output_location = parquet_output_location(args)
+    if args.submit:
+        # Copies of the fileset and workflow config in <year dir>/<date>_<time>_summary_essential_job_info/,
+        # where the jobs also write the corrections summary. Made the first time for this workflow and year
+        # (runner.py --submit makes a new one for each run), reused afterwards.
+        from analysis.utils.essential_job_info import save_essential_job_info
+
+        save_essential_job_info(Path(args.output_path).parent, args.workflow, args.year, new=False)
     if models is not None:
         # The resolved registered model is frozen into the job arguments.
         args.model_manifest = str(models.path)

@@ -13,6 +13,9 @@ To add another correction to the overview, call add_summary_entries in that corr
 One summary per year: every job calls write_year_corrections_summary(output, output_path), which merges the entries
 (without the dataset) of all jobs of the year into <root>/outputs/<workflow>/<year>/<year>_corrections.txt and .json,
 next to the outputs of the year (on EOS with --eos). runner.py --submit starts a new summary for each run of a year.
+With a submission (runner.py / submit_condor.py --submit) the .txt and .json go into the folder
+<root>/outputs/<workflow>/<year>/<date>_<time>_summary_essential_job_info/ of that run instead, together with the
+fileset and workflow config (see analysis/utils/essential_job_info.py).
 """
 import json
 from collections import defaultdict
@@ -143,5 +146,9 @@ def write_year_corrections_summary(output, output_path):
             merged.update(json.loads(part.read_text()))
         except (OSError, ValueError):
             continue  # removed or replaced meanwhile by another job
-    write_corrections_summary({"corrections_summary": merged}, str(year_dir / year_dir.name))
+    # into the <date>_<time>_summary_essential_job_info/ folder of the submission, if there is one
+    from analysis.utils.essential_job_info import current_info_dir
+
+    target_dir = current_info_dir(year_dir) or year_dir
+    write_corrections_summary({"corrections_summary": merged}, str(target_dir / year_dir.name))
 
