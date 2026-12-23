@@ -9,6 +9,42 @@ from analysis.corrections.utils import unflat_sf
 from analysis.corrections.correctionlib_files import correction_files
 
 
+# era keys of the Electron-ID-SF corrections per year: ID, reco and retrained-ttH-MVA (promptMVA) SFs
+ELECTRON_ID_ERAS = {
+    "2022postEE": "2022Re-recoE+PromptFG",
+    "2022preEE": "2022Re-recoBCD",
+    "2023preBPix": "2023PromptC",
+    "2023postBPix": "2023PromptD",
+    "2024": "2024",
+}
+ELECTRON_RECO_ERAS = {
+    "2022postEE": "2022Re-recoE+PromptFG",
+    "2022preEE": "2022Re-recoBCD",
+    "2023preBPix": "2023PromptC",
+    "2023postBPix": "2023PromptD",
+    "2024": "2024Prompt",
+}
+ELECTRON_PROMPTMVA_ERAS = {
+    "2022postEE": "2022Re-recoE+PromptFG",
+    "2022preEE": "2022Re-recoBCD",
+    "2023preBPix": "2023PromptC",
+    "2023postBPix": "2023PromptD",
+    "2024": "2024PromptCDE+Re-recoFGHI",
+}
+# reco SF pt ranges applied per nanoAOD version (weight_manager), and their weight names (+ _<year>)
+ELECTRON_RECO_RANGES = {
+    "9": ["RecoAbove20", "RecoBelow20"],
+    "12": ["RecoBelow20", "Reco20to75", "RecoAbove75"],
+    "15": ["Reco20to75", "RecoAbove75"],
+}
+ELECTRON_RECO_NUISANCES = {
+    "RecoBelow20": "CMS_eff_e_reco_below20",
+    "RecoAbove20": "CMS_eff_e_reco_above20",
+    "Reco20to75": "CMS_eff_e_reco_20to75",
+    "RecoAbove75": "CMS_eff_e_reco_above75",
+}
+
+
 class ElectronWeights:
     """
     Electron ID, Reco and HLT weights class
@@ -134,13 +170,7 @@ class ElectronWeights:
         in_electrons = self.flat_electrons.mask[in_electron_mask]
         electron_pt = ak.fill_none(in_electrons.pt, 10.0)
         electron_eta = ak.fill_none(in_electrons.eta + in_electrons.deltaEtaSC, 0.0)
-        year_map = {
-            "2022postEE": "2022Re-recoE+PromptFG",
-            "2022preEE": "2022Re-recoBCD",
-            "2023preBPix": "2023PromptC",
-            "2023postBPix": "2023PromptD",
-            "2024": "2024PromptCDE+Re-recoFGHI",
-        }
+        year_map = ELECTRON_PROMPTMVA_ERAS
         return unflat_sf(
             self.cset_promptMVA["Electron-ID-SF"].evaluate(
                 year_map[self.year], syst, self.PROMPTMVA_SF_NAMES[key], electron_eta, electron_pt
@@ -153,12 +183,7 @@ class ElectronWeights:
         """
         add electron Reco weights to weights container
         """
-        var_naming_map = {
-            "RecoBelow20": f"CMS_eff_e_reco_below20_{self.year[:4]}",
-            "RecoAbove20": f"CMS_eff_e_reco_above20_{self.year[:4]}",
-            "Reco20to75": f"CMS_eff_e_reco_20to75_{self.year[:4]}",
-            "RecoAbove75": f"CMS_eff_e_reco_above75_{self.year[:4]}",
-        }
+        var_naming_map = {r: f"{n}_{self.year[:4]}" for r, n in ELECTRON_RECO_NUISANCES.items()}
         if self.nano_version in ["12", "15"]:
             reco_weight_func = self.get_reco_weights_run3
         elif self.nano_version == "9":
@@ -226,13 +251,7 @@ class ElectronWeights:
         electron_eta = ak.fill_none(in_electrons.eta, 0)
         electron_phi = ak.fill_none(in_electrons.phi, 0)
 
-        year_map = {
-            "2022postEE": "2022Re-recoE+PromptFG",
-            "2022preEE": "2022Re-recoBCD",
-            "2023preBPix": "2023PromptC",
-            "2023postBPix": "2023PromptD",
-            "2024": "2024",
-        }
+        year_map = ELECTRON_ID_ERAS
         cset_args = [
             year_map.get(self.year, self.year),
             syst,
@@ -302,13 +321,7 @@ class ElectronWeights:
         electron_eta = ak.fill_none(in_electrons.eta, 0)
         electron_phi = ak.fill_none(in_electrons.phi, 0)
 
-        year_map = {
-            "2022postEE": "2022Re-recoE+PromptFG",
-            "2022preEE": "2022Re-recoBCD",
-            "2023preBPix": "2023PromptC",
-            "2023postBPix": "2023PromptD",
-            "2024": "2024Prompt",
-        }
+        year_map = ELECTRON_RECO_ERAS
         cset_args = [
             year_map.get(self.year, self.year),
             syst,

@@ -7,6 +7,20 @@ from analysis.corrections.correctionlib_files import correction_files
 from analysis.corrections.cset_cache import load_correction_set
 
 
+# pileup correction (golden JSON) per year, in correction_files["pileup"][year]
+PILEUP_CORRECTIONS = {
+    "2016preVFP": "Collisions16_UltraLegacy_goldenJSON",
+    "2016postVFP": "Collisions16_UltraLegacy_goldenJSON",
+    "2017": "Collisions17_UltraLegacy_goldenJSON",
+    "2018": "Collisions18_UltraLegacy_goldenJSON",
+    "2022preEE": "Collisions2022_355100_357900_eraBCD_GoldenJson",
+    "2022postEE": "Collisions2022_359022_362760_eraEFG_GoldenJson",
+    "2023preBPix": "Collisions2023_366403_369802_eraBC_GoldenJson",
+    "2023postBPix": "Collisions2023_369803_370790_eraD_GoldenJson",
+    "2024": "Collisions24_CDEFGHI_goldenJSON",
+}
+
+
 def add_pileup_weight(
     events,
     weights_container: Type[Weights],
@@ -32,17 +46,7 @@ def add_pileup_weight(
     pileup_corr_file = correction_files["pileup"][year]
     cset = load_correction_set(pileup_corr_file)
 
-    year_to_corr = {
-        "2016preVFP": "Collisions16_UltraLegacy_goldenJSON",
-        "2016postVFP": "Collisions16_UltraLegacy_goldenJSON",
-        "2017": "Collisions17_UltraLegacy_goldenJSON",
-        "2018": "Collisions18_UltraLegacy_goldenJSON",
-        "2022preEE": "Collisions2022_355100_357900_eraBCD_GoldenJson",
-        "2022postEE": "Collisions2022_359022_362760_eraEFG_GoldenJson",
-        "2023preBPix": "Collisions2023_366403_369802_eraBC_GoldenJson",
-        "2023postBPix": "Collisions2023_369803_370790_eraD_GoldenJson",
-        "2024": "Collisions24_CDEFGHI_goldenJSON",
-    }
+    year_to_corr = PILEUP_CORRECTIONS
     # get number of true interactions
     nti = events.Pileup.nTrueInt
     # get nominal scale factors

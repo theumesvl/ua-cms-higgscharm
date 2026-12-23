@@ -298,14 +298,18 @@ def type1_corrected_met(nocorrmet, jets, new_pt):
     return corrected_polar_met(nocorrmet.pt, nocorrmet.phi, new_t1, jets.phi, nano_t1)
 
 
+# JER smearing corrections (JERSmear), in the order get_corrected_jets_correctionlib tries them
+JER_SMEAR_FILES = [
+    "/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/JER-Smearing/latest/jer_smear.json.gz",
+    "/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/jer_smear.json.gz",
+]
+
+
 def get_corrected_jets_correctionlib(events, year):
     dataset = events.metadata["dataset"]
     is_mc = hasattr(events, "genWeight")
 
-    cset_jersmear_paths = [
-        "/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/JER-Smearing/latest/jer_smear.json.gz",
-        "/cvmfs/cms-griddata.cern.ch/cat/metadata/JME/jer_smear.json.gz",
-    ]
+    cset_jersmear_paths = JER_SMEAR_FILES
     for _jersmear_path in cset_jersmear_paths:
         if Path(_jersmear_path).exists:
             cset_jersmear = correctionlib.CorrectionSet.from_file(_jersmear_path)

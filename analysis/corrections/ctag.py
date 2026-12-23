@@ -11,6 +11,21 @@ from analysis.working_points.utils import get_ctag_mask
 from analysis.corrections.correctionlib_files import correction_files
 
 
+# c-tag SF correction names in correction_files["ctagging"][year], per nanoAOD version and jet flavour
+CTAG_CSET_KEYS = {
+    "9": {
+        "b": "deepJet_wp",
+        "c": "deepJet_wp",
+        "light": "deepJet_wp",
+    },
+    "12": {
+        "b": "particleNet_tnp",
+        "c": "particleNet_wc",
+        "light": "particleNet_light",
+    },
+}
+
+
 class CTagCorrector:
     """
     CTag corrector class.
@@ -186,18 +201,7 @@ class CTagCorrector:
         jets_hadron_flavour = ak.fill_none(in_jets.hadronFlavour, self._flavors[flavor])
 
         # set keys to access correction set
-        cset_keys = {
-            "9": {
-                "b": "deepJet_wp",
-                "c": "deepJet_wp",
-                "light": "deepJet_wp",
-            },
-            "12": {
-                "b": "particleNet_tnp",
-                "c": "particleNet_wc",
-                "light": "particleNet_light",
-            },
-        }
+        cset_keys = CTAG_CSET_KEYS
         if self._nano_version == "9":
             # 'incl' for light jets, 'wcharm' for b/c jets
             method = "wcharm" if flavor != "light" else "incl"

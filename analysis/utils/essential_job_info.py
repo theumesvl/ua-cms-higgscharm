@@ -1,6 +1,6 @@
 """
 Keep the files that define a submission together, next to the outputs of the year:
-    <root>/outputs/<workflow>/<year>/<YYYY-MM-DD_HH-MM-SS>_summary_essential_job_info/
+    <root>/outputs/<workflow>/<year>/<YYYY-MM-DD_HH-MM-SS>_summary_essential_job_info/   (date and time in Brussels)
         <year>_nanov<N>.yaml      fileset of the year        (copy of analysis/filesets/...)
         <workflow>.yaml           workflow configuration     (copy of analysis/workflows/...)
         <year>_corrections.txt    corrections summary        (written there by the jobs)
@@ -17,6 +17,19 @@ from pathlib import Path
 FOLDER_SUFFIX = "_summary_essential_job_info"
 POINTER_FILE = ".essential_job_info"
 ANALYSIS_DIR = Path(__file__).resolve().parents[1]
+
+
+TIMEZONE = "Europe/Brussels"
+
+
+def _now():
+    """Current time in Brussels (the machine clock can be UTC, e.g. on coffea.casa); local time without tz data."""
+    try:
+        from zoneinfo import ZoneInfo
+
+        return datetime.now(ZoneInfo(TIMEZONE))
+    except Exception:  # noqa: BLE001
+        return datetime.now()
 
 
 def current_info_dir(year_dir):
@@ -42,7 +55,7 @@ def save_essential_job_info(year_dir, workflow, year, new=True):
 
     from analysis.filesets.utils import get_nano_version
 
-    folder = year_dir / f"{datetime.now().strftime('%Y-%m-%d_%H-%M-%S')}{FOLDER_SUFFIX}"
+    folder = year_dir / f"{_now().strftime('%Y-%m-%d_%H-%M-%S')}{FOLDER_SUFFIX}"
     folder.mkdir(parents=True, exist_ok=True)
     sources = [
         ANALYSIS_DIR / "filesets" / f"{year}_nanov{get_nano_version(year)}.yaml",

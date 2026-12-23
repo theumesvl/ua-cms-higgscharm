@@ -4,13 +4,14 @@ from analysis.filesets.utils import get_nano_version
 from analysis.corrections.muon import MuonWeights
 from analysis.corrections.trigger import TriggerWeights
 from analysis.corrections.summary import add_summary_entries
+from analysis.corrections.summary_entries import add_corrections_summary
 from analysis.corrections.ctag import CTagCorrector
 from analysis.corrections.ctag2d import CTag2DCorrector
 from analysis.corrections.jetvetomaps import jet_veto
 from analysis.corrections.pileup import add_pileup_weight
 from analysis.corrections.nnlops import add_nnlops_weight
 from analysis.corrections.lhepdf import add_lhepdf_weight
-from analysis.corrections.electron import ElectronWeights
+from analysis.corrections.electron import ElectronWeights, ELECTRON_RECO_RANGES
 from analysis.corrections.jerc import apply_jerc_corrections
 from analysis.corrections.lhescale import add_scalevar_weight
 from analysis.corrections.lhe_norm import lhe_variation_means
@@ -132,19 +133,9 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, category, shift):
     }
     apply_lepton_triggerSF = False
     triggerSF_particles = [] # list of all particles/objects for which to apply trigger SFs
-    # add tthMVA retrained correction info to correction summary
-        # tthMVA is an object-level correction (scores added in object_corrector_manager),
-        # but the corrections summary lives on the weights container, so record it here.
-    objcorr_config = workflow_config.corrections_config.get("object") or []
-    if "tthMVA" in objcorr_config:
-        if year in TTHMVA_YEARS:
-            add_summary_entries(weights_container, "tthMVA", [{"status": "applied"}])
-        else:
-            add_summary_entries(weights_container, "tthMVA", [{
-                "status": "not applied - tthMVA only retrained for 2022-2023. "
-                          "For Run 2 years just mvaTTH used, and promptMVA for 2024 and beyond."
-                          "So, no need to apply this correction for these years."
-            }])
+    # corrections summary: one entry per object correction and per event weight (applied or not), with the
+    # files and correction names used (summary_entries.py); the trigger SFs add their own entries below
+    add_corrections_summary(weights_container, year, workflow_config)
     # add weights
     if hasattr(pruned_ev, "genWeight"):
         if weights_config["genWeight"]:
@@ -283,16 +274,8 @@ def weight_manager(pruned_ev, year, dataset, workflow_config, category, shift):
                         )
                     if "reco" in weights_config["electron"]:
                         if weights_config["electron"]["reco"]:
-                            if nano_version == "9":
-                                electron_weights.add_reco_weights("RecoAbove20")
-                                electron_weights.add_reco_weights("RecoBelow20")
-                            elif nano_version == "12":
-                                electron_weights.add_reco_weights("RecoBelow20")
-                                electron_weights.add_reco_weights("Reco20to75")
-                                electron_weights.add_reco_weights("RecoAbove75")
-                            elif nano_version == "15":
-                                electron_weights.add_reco_weights("Reco20to75")
-                                electron_weights.add_reco_weights("RecoAbove75")
+                            for reco_range in ELECTRON_RECO_RANGES.get(nano_version, []):
+                                electron_weights.add_reco_weights(reco_range)
         # trigger SFs: only for the trigger flags listed under event_weights: trigger: flags in the workflow config
         # (no 'trigger' entry or no flags listed: no trigger SFs, without error).
         # The lepton working points for the trigger efficiencies are the id/iso/promptMVA entries under

@@ -9,6 +9,8 @@ chunks and files), and write_corrections_summary(output, path) writes
     <path>_corrections.json  all entries
 To add another correction to the overview, call add_summary_entries in that correction with its own entries
 (dicts; "label" and "status" are shown on the first line, all other keys below it).
+The overview has two sections, object corrections and event weights / corrections (key "type" of the entries).
+summary_entries.py makes the entries of all corrections of the framework, the trigger SFs make their own (trigger.py).
 
 One summary per year: every job calls write_year_corrections_summary(output, output_path), which merges the entries
 (without the dataset) of all jobs of the year into <root>/outputs/<workflow>/<year>/<year>_corrections.txt and .json,
@@ -63,6 +65,20 @@ def _format_value(value, indent):
     return lines
 
 
+# sections of the overview, by the "type" of the entries (summary_entries.py); entries without a type (e.g. the trigger
+# SFs) are event weights
+SECTIONS = {
+    "object": "OBJECT CORRECTIONS (jets, leptons, MET, event vetoes; applied before the event selection)",
+    "event weight": "EVENT WEIGHTS / CORRECTIONS (applied to the selected events)",
+}
+# order of the corrections in a section (others follow alphabetically)
+ORDER = [
+    "tthMVA", "jerc", "met_xy", "muon_scale_smearing", "electron_scale_smearing", "met_lepton_propagation", "jetveto",
+    "genWeight", "pileup", "partonshower", "lhepdf", "lhescale", "nnlops", "toppt", "higgs_hf", "hplusc_fs",
+    "muon_sf", "electron_sf", "trigger", "ctagging", "ctagging_2d",
+]
+
+
 def write_corrections_summary(output, path):
     """Write <path>_corrections.txt and <path>_corrections.json from output["corrections_summary"]."""
     entries = [json.loads(entry) for entry in sorted(output.get("corrections_summary", set()))]
@@ -71,15 +87,27 @@ def write_corrections_summary(output, path):
     grouped = defaultdict(list)
     for entry in entries:
         entry = dict(entry)
-        key = (entry.pop("correction", "?"), entry.pop("year", ""), entry.pop("dataset", ""))
+        section = entry.pop("type", None) or "event weight"
+        key = (section, entry.pop("correction", "?"), entry.pop("year", ""), entry.pop("dataset", ""))
         grouped[key].append(entry)
+
+    def sort_key(key):
+        section, correction, year, dataset = key
+        return (list(SECTIONS).index(section) if section in SECTIONS else len(SECTIONS), section,
+                ORDER.index(correction) if correction in ORDER else len(ORDER), correction, year, dataset)
 
     lines = ["CORRECTIONS SUMMARY", "=" * 100]
     if not entries:
         lines.append("No corrections added an entry to the summary.")
-    for (correction, year, dataset), group in sorted(grouped.items()):
-        lines.append(f"[{correction} correction]  year: {year}" + (f"  dataset: {dataset}" if dataset else ""))
-        for entry in group:
+    current_section = None
+    for key in sorted(grouped, key=sort_key):
+        section, correction, year, dataset = key
+        if section != current_section:
+            current_section = section
+            lines += ["", SECTIONS.get(section, section.upper()), "=" * 100]
+        lines.append(f"[{correction} correction] year: {year}" + (f" dataset: {dataset}" if dataset else ""))
+        for entry in sorted(grouped[key], key=lambda entry: entry.get("order", 0)):
+            entry.pop("order", None)
             if "label" in entry:
                 label = entry.pop("label")
             elif "trigger" in entry:

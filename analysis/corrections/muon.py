@@ -9,6 +9,74 @@ from analysis.corrections.utils import unflat_sf
 from analysis.corrections.correctionlib_files import correction_files
 
 
+# muon ID SF correction names in correction_files["muon"][year], per ID working point
+MUON_ID_CORRECTIONS = {
+    "loose": "NUM_LooseID_DEN_TrackerMuons",
+    "medium": "NUM_MediumID_DEN_TrackerMuons",
+    "tight": "NUM_TightID_DEN_TrackerMuons",
+}
+# muon iso SF correction names, per nanoAOD version, iso working point and ID working point (None: no SF)
+MUON_ISO_CORRECTIONS = {
+    "9": {
+        "loose": {
+            "loose": "NUM_LooseRelIso_DEN_LooseID",
+            "medium": None,
+            "tight": None,
+        },
+        "medium": {
+            "loose": "NUM_LooseRelIso_DEN_MediumID",
+            "medium": None,
+            "tight": "NUM_TightRelIso_DEN_MediumID",
+        },
+        "tight": {
+            "loose": "NUM_LooseRelIso_DEN_TightIDandIPCut",
+            "medium": None,
+            "tight": "NUM_TightRelIso_DEN_TightIDandIPCut",
+        },
+    },
+    "12": {
+        "loose": {
+            "loose": "NUM_LoosePFIso_DEN_LooseID",
+            "medium": "NUM_LoosePFIso_DEN_MediumID",
+            "tight": "NUM_LoosePFIso_DEN_TightID",
+        },
+        "medium": {
+            "loose": None,
+            "medium": None,
+            "tight": None,
+        },
+        "tight": {
+            "loose": None,
+            "medium": "NUM_TightPFIso_DEN_MediumID",
+            "tight": "NUM_TightPFIso_DEN_TightID",
+        },
+    },
+    "15": {
+        "loose": {
+            "loose": "NUM_LoosePFIso_DEN_LooseID",
+            "medium": "NUM_LoosePFIso_DEN_MediumID",
+            "tight": "NUM_LoosePFIso_DEN_TightID",
+        },
+        "medium": {
+            "loose": None,
+            "medium": None,
+            "tight": None,
+        },
+        "tight": {
+            "loose": None,
+            "medium": "NUM_TightPFIso_DEN_MediumID",
+            "tight": "NUM_TightPFIso_DEN_TightID",
+        },
+    },
+}
+# HWW (latinos) muon SFs for the tight_HWW working points, in correction_files["muon_HWW"][year]
+MUON_HWW_CORRECTIONS = {
+    "id": "NUM_TightID_HWW_DEN_TrackerMuons",
+    "iso": "NUM_TightPFIso_DEN_TightID_HWW",
+    "promptMVA": "NUM_TightID_HWW_TightIso_tthMVA_DEN_TightPFIso",
+}
+
+
 class MuonWeights:
     """
     Muon weights class
@@ -108,7 +176,7 @@ class MuonWeights:
             raise ValueError(
                 f"muon promptMVA SF only defined for id/iso/promptMVA = tight_HWW, got {id_wp}/{iso_wp}/{promptMVA_wp}"
             )
-        name = "NUM_TightID_HWW_TightIso_tthMVA_DEN_TightPFIso"
+        name = MUON_HWW_CORRECTIONS["promptMVA"]
         nominal_weights = self._get_hww_weights(name, syst="nominal")
         if self.shift is None:
             self.weights.add(
@@ -144,12 +212,8 @@ class MuonWeights:
     def get_id_weights(self, id_wp, syst):
         """Compute muon ID weights"""
         if id_wp == "tight_HWW":
-            return self._get_hww_weights("NUM_TightID_HWW_DEN_TrackerMuons", syst)
-        id_corrections = {
-            "loose": "NUM_LooseID_DEN_TrackerMuons",
-            "medium": "NUM_MediumID_DEN_TrackerMuons",
-            "tight": "NUM_TightID_DEN_TrackerMuons",
-        }
+            return self._get_hww_weights(MUON_HWW_CORRECTIONS["id"], syst)
+        id_corrections = MUON_ID_CORRECTIONS
         # get muons that pass the id wp, and within SF binning
         pt_lower_limit = 10 if self.nano_version == "15" else 15
         muon_pt_mask = (self.flat_muons.pt > pt_lower_limit) & (
@@ -176,60 +240,8 @@ class MuonWeights:
         if iso_wp == "tight_HWW" or id_wp == "tight_HWW":
             if (id_wp, iso_wp) != ("tight_HWW", "tight_HWW"):
                 raise ValueError(f"HWW muon iso SF needs id=iso=tight_HWW, got {id_wp}/{iso_wp}")
-            return self._get_hww_weights("NUM_TightPFIso_DEN_TightID_HWW", syst)
-        iso_corrections = {
-            "9": {
-                "loose": {
-                    "loose": "NUM_LooseRelIso_DEN_LooseID",
-                    "medium": None,
-                    "tight": None,
-                },
-                "medium": {
-                    "loose": "NUM_LooseRelIso_DEN_MediumID",
-                    "medium": None,
-                    "tight": "NUM_TightRelIso_DEN_MediumID",
-                },
-                "tight": {
-                    "loose": "NUM_LooseRelIso_DEN_TightIDandIPCut",
-                    "medium": None,
-                    "tight": "NUM_TightRelIso_DEN_TightIDandIPCut",
-                },
-            },
-            "12": {
-                "loose": {
-                    "loose": "NUM_LoosePFIso_DEN_LooseID",
-                    "medium": "NUM_LoosePFIso_DEN_MediumID",
-                    "tight": "NUM_LoosePFIso_DEN_TightID",
-                },
-                "medium": {
-                    "loose": None,
-                    "medium": None,
-                    "tight": None,
-                },
-                "tight": {
-                    "loose": None,
-                    "medium": "NUM_TightPFIso_DEN_MediumID",
-                    "tight": "NUM_TightPFIso_DEN_TightID",
-                },
-            },
-            "15": {
-                "loose": {
-                    "loose": "NUM_LoosePFIso_DEN_LooseID",
-                    "medium": "NUM_LoosePFIso_DEN_MediumID",
-                    "tight": "NUM_LoosePFIso_DEN_TightID",
-                },
-                "medium": {
-                    "loose": None,
-                    "medium": None,
-                    "tight": None,
-                },
-                "tight": {
-                    "loose": None,
-                    "medium": "NUM_TightPFIso_DEN_MediumID",
-                    "tight": "NUM_TightPFIso_DEN_TightID",
-                },
-            },
-        }
+            return self._get_hww_weights(MUON_HWW_CORRECTIONS["iso"], syst)
+        iso_corrections = MUON_ISO_CORRECTIONS
         correction_name = iso_corrections[self.nano_version][iso_wp][id_wp]
         if correction_name is None:
             raise ValueError(
