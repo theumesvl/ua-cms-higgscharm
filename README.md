@@ -9,6 +9,8 @@ Python package for analyzing H+c events. The package uses a columnar framework t
 - [Local run](#Local-run)
 - [Submit Condor jobs](#Submit-Condor-jobs)
 - [Postprocessing](#Postprocessing)
+- [Command-line options](#Command-line-options)
+- [Event weights in cutflows and plots](#Event-weights-in-cutflows-and-plots)
 
 ### Development workflow
 Please make a dedicated branch with your commits and make a PR to the main.
@@ -186,3 +188,104 @@ This script:
 * Runs all steps of `run_postprocess.py` depending on the workflow type.
 * Adds special configurations (e.g. `--group_by` for the $Z\rightarrow \ell\ell$ workflows and `--pass_axis` for the `zplusl_X` workflows).
 * Automatically produces plots and merged results for multi-campaign years (e.g. 2022, 2023).
+
+
+### Command-line options
+
+All job scripts share the processing-mode options of `analysis/processing_modes.py`.
+
+#### `runner.py` (all datasets of a workflow) and `submit_condor.py` (one dataset)
+
+| option | meaning |
+|---|---|
+| `-w`, `--workflow` | workflow to run (a file in `analysis/workflows/`, without `.yaml`). Required |
+| `-y`, `--year` | campaign: `2016preVFP`, `2016postVFP`, `2017`, `2018`, `2022preEE`, `2022postEE`, `2023preBPix`, `2023postBPix`, `2024` |
+| `-d`, `--dataset` | `submit_condor.py` only: the dataset (fileset key) to run over |
+| `--nfiles` | number of ROOT files per job (default 15) |
+| `--submit` | submit the jobs to Condor; without it the job files are only prepared in `condor/` |
+| `--eos` | write the outputs to your `/eos` area |
+| `--output_format` | `coffea` (default) or `parquet`. Plot mode: `coffea` gives histograms only, `parquet` gives the histograms plus per-event parquet files with all event weights (see [Event weights in cutflows and plots](#Event-weights-in-cutflows-and-plots)). Train mode always writes parquet, run mode always coffea. (`submit_condor.py` also accepts `root`, which is treated as `coffea`) |
+| `-m`, `--memory` | memory requested per Condor job in MB (default 2000) |
+| `--output_root` | absolute root replacing the default output area (`<root>/outputs/<workflow>__<mode>/<year>/<dataset>`) |
+| `--output_root_url` | xrootd URL of `--output_root` for the parquet writes (needed for `/eos` roots outside `/eos/user`) |
+| `--image` | `submit_condor.py` only: container image of the jobs |
+| `--jobflavor` | `submit_condor.py` only: Condor job flavour (default `workday`) |
+| `--mode` | `train` (slim trees for the MVA), `run` (templates scored with a registered model) or `plot` (control histograms of every `histogram_config` variable). Required |
+| `--folds` | number of event folds for train/run (default 5) |
+| `--arm` | run mode on an inclusive A/B workflow: `A` or `B` |
+| `--model_manifest` | run mode: registered model `meta.yaml` (default: the one of the workflow) |
+| `--allow_diagnostic_model` | allow diagnostic models for local tests (cannot be submitted) |
+| `--store_event_weights` | plot mode, coffea output: also fill one histogram variation `no_<weight>` per event weight (all weights except that one), for `run_postprocess.py --exclude_weights`. Parquet outputs always store the weights, so the flag is not needed there. Not allowed in train/run mode |
+
+With `--submit`, `runner.py` also starts a new corrections summary for the year and makes the folder
+`<outputs of the year>/<YYYY-MM-DD_HH-MM-SS>_summary_essential_job_info/` (Brussels time) with copies of the fileset
+and the workflow config; the jobs write the corrections summary (`<year>_corrections.txt` / `.json`) into it.
+`submit_condor.py --submit` on its own makes this folder only the first time for a workflow and year.
+
+#### `run_postprocess.py`
+
+| option | meaning |
+|---|---|
+| `-w`, `--workflow` | workflow. Required |
+| `-y`, `--year` | `2022preEE`, `2022postEE`, `2023preBPix`, `2023postBPix`, `2024`, or `2022` / `2023` to combine the two campaigns of a year. Required |
+| `--postprocess` | merge the job outputs, normalise them, make the cutflows and the processed histograms |
+| `--plot` | make the plots |
+| `--log` | logarithmic y axis |
+| `--yratio_limits LOW HIGH` | y range of the ratio panel (default `0.5 1.5`) |
+| `--extension` | `pdf` (default) or `png` |
+| `--group_by` | `process` (default) or a JSON dict with the axis to group by |
+| `--pass_axis` | boolean axis to select (e.g. `is_passing_lepton`) |
+| `--eos` | read the outputs from your `/eos` area |
+| `--output_path` | `train` or `plot`: read `outputs/<workflow>__<output_path>/<year>` |
+| `--output_format` | `coffea` (default): histograms of the jobs; `parquet`: refill the histograms from the per-event parquet files (needed for `--include_weights` and for more than one `--exclude_weights`) |
+| `--nocutflow` | do not make the cutflow tables |
+| `--skipmerging` | parquet: reuse the merged `<sample>.parquet` files of an earlier postprocessing (much faster when only the weight selection changes) |
+| `--nworkers` | threads for the parquet merging (0 = min(16, ncpu)) |
+| `--blind` | do not show data |
+| `--include_weights W1 W2 ...` | apply ONLY these event weights (parquet outputs) |
+| `--exclude_weights W1 W2 ...` | apply all event weights EXCEPT these. Parquet outputs: any number; coffea outputs: one weight, from the `no_<weight>` histograms of jobs run with `--store_event_weights` |
+| `--mode` | `train` / `run`: check every job and merge the slim trees / RUN templates (instead of the plot postprocessing) |
+| `--arm` | `--mode run` on an inclusive A/B workflow: the signal arm |
+| `--jobs_dir` | prepared job directory (default `condor`) |
+| `--output_root` | train/run: require all prepared jobs to write below this root |
+| `--folds` | number of folds (default 5) |
+| `--exclusions` | YAML `{sample: reason}` of MC samples knowingly left out of the coverage check |
+| `--fileset_json` | frozen fileset JSON for the coverage check |
+| `--remerge` | replace an existing merged output |
+| `--ignore_missing` | continue with the job outputs that exist (partial results, not for final merges) |
+
+### Event weights in cutflows and plots
+
+**Weights block in the cutflow (plot mode).** After the last cut of each category the cutflow has one row
+`× <weight>` per event weight: the selected yield after multiplying in the weights one by one, in the order in
+which they are applied (`× genweight`, `× CMS_pileup_2022`, ..., the last row is the fully weighted yield). The step
+from one row to the next is the effect of that weight. A process without a weight (e.g. `top_pt` outside tt) keeps
+the yield of the row before; data has no weight rows. The object corrections are already applied in every row of
+the cutflow; their effect is not shown separately (that would need extra selection passes).
+
+**Storing the event weights (plot mode).**
+- `--output_format parquet`: besides the histograms, every job writes for the selected events of every category
+  a parquet file with the `histogram_config` variables (for multi-object variables only the first object), the
+  event weights (one column `weight_<name>` per weight, `weight_nominal` and the variations
+  `weight_<name>Up/Down`) and, per chunk, the `sumw_records` used for the normalisation. Only the nominal pass is
+  stored, not the object-shifted ones.
+  Files: `<output area>/outputs/<workflow>__plot/<year>/<dataset>/<category>/`.
+- `--output_format coffea --store_event_weights`: the histograms get one extra variation `no_<weight>` per event
+  weight (the nominal without that weight). Without the flag the coffea outputs are unchanged.
+
+**Choosing the weights in the plots.** The names are the ones of the cutflow weight rows (also listed as `weight`
+in the corrections summary), e.g. `genweight`, `CMS_pileup_2022`, `CMS_eff_m_id_2022`, `top_pt`:
+```bash
+# jobs
+python3 runner.py -w hww -y 2022postEE --mode plot --output_format parquet --submit --eos
+# all weights except top pT and the muon ID SF
+python3 run_postprocess.py -w hww -y 2022postEE --output_path plot --output_format parquet --postprocess --plot --exclude_weights top_pt CMS_eff_m_id_2022
+# only genWeight and pileup; --skipmerging reuses the merged parquets of the previous postprocessing
+python3 run_postprocess.py -w hww -y 2022postEE --output_path plot --output_format parquet --postprocess --plot --skipmerging --include_weights genweight CMS_pileup_2022
+# coffea outputs of jobs run with --store_event_weights: one weight left out
+python3 run_postprocess.py -w hww -y 2022postEE --output_path plot --postprocess --plot --exclude_weights top_pt
+```
+With parquet outputs the up/down variations of the weights that are kept are rescaled to the selected nominal, and
+the variations of left-out weights are dropped; with coffea outputs the variations stay those of the full weight.
+The cutflow always shows the full weights block. A postprocessing with a weight selection writes to the same output
+directory as a normal one: run it again without the options to go back to the full weights.
